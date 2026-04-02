@@ -382,6 +382,24 @@ int main(void) {
         Rectangle gathererButton = {178.0f, 150.0f, 170.0f, 28.0f};
         Rectangle campfireButton = {358.0f, 150.0f, 150.0f, 28.0f};
         bool clickedBuildMenu = false;
+        bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
+        bool hoverOccupied = false;
+        bool hoverAffordable = false;
+        bool hoverValid = false;
+        int hoverGx = (int)hovered.x;
+        int hoverGy = (int)hovered.y;
+
+        if (inBounds) {
+            hoverOccupied = huts[hoverGx][hoverGy] || gatherers[hoverGx][hoverGy] || campfires[hoverGx][hoverGy];
+            if (buildMode == BUILD_HUT) {
+                hoverAffordable = wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST;
+            } else if (buildMode == BUILD_GATHERER) {
+                hoverAffordable = wood >= GATHERER_WOOD_COST && stone >= GATHERER_STONE_COST;
+            } else {
+                hoverAffordable = wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST;
+            }
+            hoverValid = !hoverOccupied && hoverAffordable;
+        }
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (CheckCollisionPointRec(mouse, hutButton)) {
@@ -402,7 +420,6 @@ int main(void) {
             }
         }
 
-        bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         if (!clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
@@ -658,6 +675,35 @@ int main(void) {
                     DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.14f, (Color){98, 47, 26, 255});
                     DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.06f, (Color){255, 214, 120, 255});
                 }
+            }
+        }
+
+        if (inBounds) {
+            Vec2 p = GridToScreen(hoverGx, hoverGy, zoom, camOffset);
+            float tw = TILE_W * zoom;
+            float th = TILE_H * zoom;
+            Color previewFill = hoverValid ? (Color){120, 180, 120, 90} : (Color){200, 90, 90, 90};
+            Color previewBorder = hoverValid ? (Color){60, 120, 60, 200} : (Color){140, 40, 40, 200};
+
+            DrawIsoTile(p.x, p.y, tw, th, previewFill, previewBorder);
+
+            if (buildMode == BUILD_HUT) {
+                float hutW = tw * 0.32f;
+                float hutH = th * 0.58f;
+                Rectangle ghost = {p.x - hutW * 0.5f, p.y - hutH, hutW, hutH};
+                DrawRectangleRounded(ghost, 0.2f, 4, (Color){181, 118, 72, 140});
+                DrawRectangleLinesEx(ghost, 2.0f, (Color){96, 61, 33, 180});
+            } else if (buildMode == BUILD_GATHERER) {
+                float hutW = tw * 0.32f;
+                float hutH = th * 0.58f;
+                Rectangle ghost = {p.x - hutW * 0.5f, p.y - hutH, hutW, hutH};
+                DrawRectangleRounded(ghost, 0.2f, 4, (Color){91, 140, 83, 140});
+                DrawRectangleLinesEx(ghost, 2.0f, (Color){56, 88, 52, 180});
+            } else {
+                Vector2 fireCenter = {p.x, p.y - th * 0.15f};
+                DrawCircleV(fireCenter, tw * 0.12f, (Color){194, 97, 53, 140});
+                DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.12f, (Color){98, 47, 26, 180});
+                DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.05f, (Color){255, 214, 120, 150});
             }
         }
 

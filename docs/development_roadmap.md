@@ -44,6 +44,7 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Starvation warning appears when food cannot sustain the population.
 - **NEW:** Stability meter tracks settlement morale (green/yellow/red) based on food, housing, and employment.
 - **NEW:** Visual build menu buttons now switch between hut, gatherer hut, and campfire.
+- **NEW:** Hovering the map shows a ghost preview for the selected building with valid/invalid placement colors.
 
 ## Next Phase Plan
 
@@ -62,7 +63,7 @@ This file tracks what has already been completed and what we plan to do next.
 ### Phase 3 - Better Building Flow
 
 - [x] Add a build menu instead of using only 1 and 2 keys
-- [ ] Add building previews before placement
+- [x] Add building previews before placement
 - [ ] Add grid collision rules for building placement
 - [ ] Add roads or paths for better city planning
 - [ ] Add building tooltips with cost and output
