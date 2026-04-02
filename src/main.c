@@ -18,6 +18,7 @@
 #define GATHERER_STONE_COST 1
 #define CAMPFIRE_WOOD_COST 6
 #define CAMPFIRE_STONE_COST 3
+#define ROAD_WOOD_COST 1
 #define MAX_VILLAGERS 64
 
 typedef enum {
@@ -31,7 +32,8 @@ typedef enum {
 typedef enum {
     BUILD_HUT = 0,
     BUILD_GATHERER = 1,
-    BUILD_CAMPFIRE = 2
+    BUILD_CAMPFIRE = 2,
+    BUILD_ROAD = 3
 } BuildMode;
 
 typedef enum {
@@ -87,6 +89,16 @@ static int CountCampfires(bool campfires[MAP_W][MAP_H]) {
     return count;
 }
 
+static int CountRoads(bool roads[MAP_W][MAP_H]) {
+    int count = 0;
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (roads[x][y]) count++;
+        }
+    }
+    return count;
+}
+
 static int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
     int count = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -130,9 +142,10 @@ static PlaceRuleResult ValidatePlacement(
     bool huts[MAP_W][MAP_H],
     bool gatherers[MAP_W][MAP_H],
     bool campfires[MAP_W][MAP_H],
+    bool roads[MAP_W][MAP_H],
     Villager villagers[MAX_VILLAGERS]
 ) {
-    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy]) {
+    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy] || roads[gx][gy]) {
         return PLACE_BLOCKED_BUILDING;
     }
 
@@ -376,6 +389,7 @@ int main(void) {
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
     bool campfires[MAP_W][MAP_H] = {0};
+    bool roads[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -425,6 +439,11 @@ int main(void) {
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
             statusTimer = 1.5f;
         }
+        if (IsKeyPressed(KEY_FOUR)) {
+            buildMode = BUILD_ROAD;
+            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
+            statusTimer = 1.5f;
+        }
 
         if (statusTimer > 0.0f) {
             statusTimer -= dt;
@@ -435,9 +454,10 @@ int main(void) {
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
-        Rectangle hutButton = {28.0f, 150.0f, 140.0f, 28.0f};
-        Rectangle gathererButton = {178.0f, 150.0f, 170.0f, 28.0f};
-        Rectangle campfireButton = {358.0f, 150.0f, 150.0f, 28.0f};
+        Rectangle hutButton = {28.0f, 150.0f, 112.0f, 28.0f};
+        Rectangle gathererButton = {148.0f, 150.0f, 130.0f, 28.0f};
+        Rectangle campfireButton = {286.0f, 150.0f, 112.0f, 28.0f};
+        Rectangle roadButton = {406.0f, 150.0f, 102.0f, 28.0f};
         bool clickedBuildMenu = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         bool hoverAffordable = false;
@@ -447,13 +467,15 @@ int main(void) {
         PlaceRuleResult hoverRule = PLACE_OK;
 
         if (inBounds) {
-            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, villagers);
+            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, villagers);
             if (buildMode == BUILD_HUT) {
                 hoverAffordable = wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST;
             } else if (buildMode == BUILD_GATHERER) {
                 hoverAffordable = wood >= GATHERER_WOOD_COST && stone >= GATHERER_STONE_COST;
-            } else {
+            } else if (buildMode == BUILD_CAMPFIRE) {
                 hoverAffordable = wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST;
+            } else {
+                hoverAffordable = wood >= ROAD_WOOD_COST;
             }
             hoverValid = (hoverRule == PLACE_OK) && hoverAffordable;
         }
@@ -474,13 +496,18 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
                 statusTimer = 1.5f;
                 clickedBuildMenu = true;
+            } else if (CheckCollisionPointRec(mouse, roadButton)) {
+                buildMode = BUILD_ROAD;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
+                statusTimer = 1.5f;
+                clickedBuildMenu = true;
             }
         }
 
         if (!clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, villagers);
+            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, villagers);
             if (placeRule == PLACE_OK) {
                 if (buildMode == BUILD_HUT) {
                     if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
@@ -504,7 +531,7 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a gatherer hut", GATHERER_WOOD_COST, GATHERER_STONE_COST);
                         statusTimer = 2.0f;
                     }
-                } else {
+                } else if (buildMode == BUILD_CAMPFIRE) {
                     if (wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST) {
                         campfires[gx][gy] = true;
                         wood -= CAMPFIRE_WOOD_COST;
@@ -514,6 +541,16 @@ int main(void) {
                     } else {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a campfire", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                         statusTimer = 2.0f;
+                    }
+                } else {
+                    if (wood >= ROAD_WOOD_COST) {
+                        roads[gx][gy] = true;
+                        wood -= ROAD_WOOD_COST;
+                        snprintf(statusMessage, sizeof(statusMessage), "Built road: -%d wood", ROAD_WOOD_COST);
+                        statusTimer = 1.7f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood for a road", ROAD_WOOD_COST);
+                        statusTimer = 1.7f;
                     }
                 }
             } else if (placeRule == PLACE_BLOCKED_BUILDING) {
@@ -542,6 +579,19 @@ int main(void) {
                 campfires[gx][gy] = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Removed campfire");
                 statusTimer = 2.0f;
+            } else if (roads[gx][gy]) {
+                roads[gx][gy] = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Removed road");
+                statusTimer = 1.7f;
+            }
+        }
+
+        if (canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            Rectangle advanceBtn = {SCREEN_WIDTH - 280, SCREEN_HEIGHT - 80, 260, 60};
+            if (CheckCollisionPointRec(mouse, advanceBtn)) {
+                snprintf(statusMessage, sizeof(statusMessage), "Advanced to Bronze Age! (Future expansion coming)");
+                statusTimer = 3.0f;
+                canAdvance = false;
             }
         }
 
@@ -551,6 +601,7 @@ int main(void) {
                     huts[x][y] = false;
                     gatherers[x][y] = false;
                     campfires[x][y] = false;
+                    roads[x][y] = false;
                 }
             }
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -561,21 +612,12 @@ int main(void) {
             stone = 10;
             tickCount = 0;
             tickAccumulator = 0.0f;
-        
-                // Check for advance button click
-                if (canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                    Rectangle advanceBtn = {SCREEN_WIDTH - 280, SCREEN_HEIGHT - 80, 260, 60};
-                    if (CheckCollisionPointRec(mouse, advanceBtn)) {
-                        snprintf(statusMessage, sizeof(statusMessage), "Advanced to Bronze Age! (Future expansion coming)");
-                        statusTimer = 3.0f;
-                        canAdvance = false;
-                    }
-                }
         }
 
         int hutCount = CountHuts(huts);
         int gathererCount = CountGatherers(gatherers);
         int campfireCount = CountCampfires(campfires);
+        int roadCount = CountRoads(roads);
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
@@ -712,7 +754,16 @@ int main(void) {
                     fill = (Color){221, 176, 120, 255};
                 }
 
+                if (roads[x][y] && !huts[x][y] && !gatherers[x][y] && !campfires[x][y]) {
+                    fill = (Color){196, 180, 156, 255};
+                }
+
                 DrawIsoTile(p.x, p.y, tw, th, fill, border);
+
+                if (roads[x][y]) {
+                    DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){130, 112, 90, 255});
+                    DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){130, 112, 90, 255});
+                }
 
                 if (huts[x][y]) {
                     float hutW = tw * 0.35f;
@@ -770,11 +821,14 @@ int main(void) {
                 Rectangle ghost = {p.x - hutW * 0.5f, p.y - hutH, hutW, hutH};
                 DrawRectangleRounded(ghost, 0.2f, 4, (Color){91, 140, 83, 140});
                 DrawRectangleLinesEx(ghost, 2.0f, (Color){56, 88, 52, 180});
-            } else {
+            } else if (buildMode == BUILD_CAMPFIRE) {
                 Vector2 fireCenter = {p.x, p.y - th * 0.15f};
                 DrawCircleV(fireCenter, tw * 0.12f, (Color){194, 97, 53, 140});
                 DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.12f, (Color){98, 47, 26, 180});
                 DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.05f, (Color){255, 214, 120, 150});
+            } else {
+                DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){130, 112, 90, 210});
+                DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){130, 112, 90, 210});
             }
         }
 
@@ -804,7 +858,7 @@ int main(void) {
         DrawRectangle(16, 16, 520, 232, (Color){255, 251, 242, 220});
         DrawRectangleLines(16, 16, 520, 232, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
+        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | 4 Road | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d", food, storageCap, wood, storageCap, stone, storageCap), 28, 88, 16, (Color){82, 66, 51, 255});
 
         float stabilityBarWidth = 220.0f;
@@ -823,16 +877,20 @@ int main(void) {
         Color hutButtonFill = (buildMode == BUILD_HUT) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
         Color gathererButtonFill = (buildMode == BUILD_GATHERER) ? (Color){91, 140, 83, 255} : (Color){220, 206, 184, 255};
         Color campfireButtonFill = (buildMode == BUILD_CAMPFIRE) ? (Color){194, 97, 53, 255} : (Color){220, 206, 184, 255};
+        Color roadButtonFill = (buildMode == BUILD_ROAD) ? (Color){142, 124, 102, 255} : (Color){220, 206, 184, 255};
 
         DrawRectangleRounded(hutButton, 0.2f, 6, hutButtonFill);
         DrawRectangleRounded(gathererButton, 0.2f, 6, gathererButtonFill);
         DrawRectangleRounded(campfireButton, 0.2f, 6, campfireButtonFill);
+        DrawRectangleRounded(roadButton, 0.2f, 6, roadButtonFill);
         DrawRectangleRoundedLines(hutButton, 0.2f, 6, (Color){96, 61, 33, 255});
         DrawRectangleRoundedLines(gathererButton, 0.2f, 6, (Color){56, 88, 52, 255});
         DrawRectangleRoundedLines(campfireButton, 0.2f, 6, (Color){98, 47, 26, 255});
+        DrawRectangleRoundedLines(roadButton, 0.2f, 6, (Color){90, 74, 58, 255});
         DrawText("1 Hut", 74, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("2 Gatherer", 206, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("3 Campfire", 394, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("2 Gatherer", 160, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("3 Campfire", 294, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("4 Road", 432, 155, 18, (Color){67, 49, 35, 255});
 
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 194, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
@@ -842,9 +900,9 @@ int main(void) {
             }
         }
 
-        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : "Campfire");
+        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : ((buildMode == BUILD_CAMPFIRE) ? "Campfire" : "Road"));
         int workingGatherers = CountWorkersAtGatherers(villagers);
-        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, workingGatherers, population, villagerCount, modeName), 28, 214, 15, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Roads: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, roadCount, workingGatherers, population, villagerCount, modeName), 28, 214, 15, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});

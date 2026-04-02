@@ -46,6 +46,8 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Visual build menu buttons now switch between hut, gatherer hut, and campfire.
 - **NEW:** Hovering the map shows a ghost preview for the selected building with valid/invalid placement colors.
 - **NEW:** Grid collision rules now block placement on occupied tiles, villager-occupied tiles, and campfires placed too close together.
+- **NEW:** Road build mode added (hotkey 4 + menu button) with place/remove and preview support.
+- **NEW:** Bronze Age advance button click handling fixed so it works during normal play.
 
 ## Next Phase Plan
 
@@ -59,14 +61,14 @@ This file tracks what has already been completed and what we plan to do next.
 - [x] Add a real food consumption system
 - [x] Add a starvation or low-food warning
 - [x] Add a happiness or stability meter
-- [ ] Add a simple win/advance condition for the Stone Age
+- [x] Add a simple win/advance condition for the Stone Age
 
 ### Phase 3 - Better Building Flow
 
 - [x] Add a build menu instead of using only 1 and 2 keys
 - [x] Add building previews before placement
 - [x] Add grid collision rules for building placement
-- [ ] Add roads or paths for better city planning
+- [x] Add roads or paths for better city planning
 - [ ] Add building tooltips with cost and output
 
 ### Phase 4 - Progression Systems
