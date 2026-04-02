@@ -34,6 +34,13 @@ typedef enum {
     BUILD_CAMPFIRE = 2
 } BuildMode;
 
+typedef enum {
+    PLACE_OK = 0,
+    PLACE_BLOCKED_BUILDING = 1,
+    PLACE_BLOCKED_VILLAGER = 2,
+    PLACE_CAMPFIRE_TOO_CLOSE = 3
+} PlaceRuleResult;
+
 typedef struct {
     bool active;
     bool hasJob;
@@ -98,6 +105,56 @@ static int CountWorkersAtGatherers(Villager villagers[MAX_VILLAGERS]) {
         }
     }
     return count;
+}
+
+static bool IsVillagerOnTile(Villager villagers[MAX_VILLAGERS], int gx, int gy) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (!villagers[i].active) {
+            continue;
+        }
+
+        int villagerTileX = (int)floorf(villagers[i].x);
+        int villagerTileY = (int)floorf(villagers[i].y);
+        if (villagerTileX == gx && villagerTileY == gy) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static PlaceRuleResult ValidatePlacement(
+    BuildMode buildMode,
+    int gx,
+    int gy,
+    bool huts[MAP_W][MAP_H],
+    bool gatherers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    Villager villagers[MAX_VILLAGERS]
+) {
+    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy]) {
+        return PLACE_BLOCKED_BUILDING;
+    }
+
+    if (IsVillagerOnTile(villagers, gx, gy)) {
+        return PLACE_BLOCKED_VILLAGER;
+    }
+
+    // Campfires reserve nearby space to prevent stacking visual/simulation overlap.
+    if (buildMode == BUILD_CAMPFIRE) {
+        for (int y = gy - 1; y <= gy + 1; y++) {
+            for (int x = gx - 1; x <= gx + 1; x++) {
+                if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) {
+                    continue;
+                }
+                if (campfires[x][y]) {
+                    return PLACE_CAMPFIRE_TOO_CLOSE;
+                }
+            }
+        }
+    }
+
+    return PLACE_OK;
 }
 
 static int FindAvailableHut(bool huts[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
@@ -383,14 +440,14 @@ int main(void) {
         Rectangle campfireButton = {358.0f, 150.0f, 150.0f, 28.0f};
         bool clickedBuildMenu = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
-        bool hoverOccupied = false;
         bool hoverAffordable = false;
         bool hoverValid = false;
         int hoverGx = (int)hovered.x;
         int hoverGy = (int)hovered.y;
+        PlaceRuleResult hoverRule = PLACE_OK;
 
         if (inBounds) {
-            hoverOccupied = huts[hoverGx][hoverGy] || gatherers[hoverGx][hoverGy] || campfires[hoverGx][hoverGy];
+            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, villagers);
             if (buildMode == BUILD_HUT) {
                 hoverAffordable = wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST;
             } else if (buildMode == BUILD_GATHERER) {
@@ -398,7 +455,7 @@ int main(void) {
             } else {
                 hoverAffordable = wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST;
             }
-            hoverValid = !hoverOccupied && hoverAffordable;
+            hoverValid = (hoverRule == PLACE_OK) && hoverAffordable;
         }
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -423,7 +480,8 @@ int main(void) {
         if (!clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            if (!huts[gx][gy] && !gatherers[gx][gy] && !campfires[gx][gy]) {
+            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, villagers);
+            if (placeRule == PLACE_OK) {
                 if (buildMode == BUILD_HUT) {
                     if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
                         huts[gx][gy] = true;
@@ -458,6 +516,15 @@ int main(void) {
                         statusTimer = 2.0f;
                     }
                 }
+            } else if (placeRule == PLACE_BLOCKED_BUILDING) {
+                snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: tile already occupied");
+                statusTimer = 1.7f;
+            } else if (placeRule == PLACE_BLOCKED_VILLAGER) {
+                snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: villager in the way");
+                statusTimer = 1.7f;
+            } else if (placeRule == PLACE_CAMPFIRE_TOO_CLOSE) {
+                snprintf(statusMessage, sizeof(statusMessage), "Cannot build campfire: too close to another campfire");
+                statusTimer = 1.7f;
             }
         }
         if (inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
@@ -684,6 +751,10 @@ int main(void) {
             float th = TILE_H * zoom;
             Color previewFill = hoverValid ? (Color){120, 180, 120, 90} : (Color){200, 90, 90, 90};
             Color previewBorder = hoverValid ? (Color){60, 120, 60, 200} : (Color){140, 40, 40, 200};
+            if (!hoverAffordable && hoverRule == PLACE_OK) {
+                previewFill = (Color){210, 160, 90, 90};
+                previewBorder = (Color){150, 95, 30, 200};
+            }
 
             DrawIsoTile(p.x, p.y, tw, th, previewFill, previewBorder);
 

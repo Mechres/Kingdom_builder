@@ -45,6 +45,7 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Stability meter tracks settlement morale (green/yellow/red) based on food, housing, and employment.
 - **NEW:** Visual build menu buttons now switch between hut, gatherer hut, and campfire.
 - **NEW:** Hovering the map shows a ghost preview for the selected building with valid/invalid placement colors.
+- **NEW:** Grid collision rules now block placement on occupied tiles, villager-occupied tiles, and campfires placed too close together.
 
 ## Next Phase Plan
 
@@ -64,7 +65,7 @@ This file tracks what has already been completed and what we plan to do next.
 
 - [x] Add a build menu instead of using only 1 and 2 keys
 - [x] Add building previews before placement
-- [ ] Add grid collision rules for building placement
+- [x] Add grid collision rules for building placement
 - [ ] Add roads or paths for better city planning
 - [ ] Add building tooltips with cost and output
 
