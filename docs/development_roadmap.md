@@ -48,6 +48,7 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Grid collision rules now block placement on occupied tiles, villager-occupied tiles, and campfires placed too close together.
 - **NEW:** Road build mode added (hotkey 4 + menu button) with place/remove and preview support.
 - **NEW:** Bronze Age advance button click handling fixed so it works during normal play.
+- **NEW:** Tooltips added for build menu buttons (cost/output) and hovered map tiles (building info/placement feedback).
 
 ## Next Phase Plan
 
@@ -69,7 +70,7 @@ This file tracks what has already been completed and what we plan to do next.
 - [x] Add building previews before placement
 - [x] Add grid collision rules for building placement
 - [x] Add roads or paths for better city planning
-- [ ] Add building tooltips with cost and output
+- [x] Add building tooltips with cost and output
 
 ### Phase 4 - Progression Systems
 

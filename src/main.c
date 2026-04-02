@@ -458,6 +458,8 @@ int main(void) {
         Rectangle gathererButton = {148.0f, 150.0f, 130.0f, 28.0f};
         Rectangle campfireButton = {286.0f, 150.0f, 112.0f, 28.0f};
         Rectangle roadButton = {406.0f, 150.0f, 102.0f, 28.0f};
+        const char *menuTipTitle = NULL;
+        const char *menuTipBody = NULL;
         bool clickedBuildMenu = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         bool hoverAffordable = false;
@@ -465,6 +467,8 @@ int main(void) {
         int hoverGx = (int)hovered.x;
         int hoverGy = (int)hovered.y;
         PlaceRuleResult hoverRule = PLACE_OK;
+        bool showTileTip = false;
+        char tileTip[128] = "";
 
         if (inBounds) {
             hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, villagers);
@@ -478,6 +482,51 @@ int main(void) {
                 hoverAffordable = wood >= ROAD_WOOD_COST;
             }
             hoverValid = (hoverRule == PLACE_OK) && hoverAffordable;
+
+            if (huts[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Hut: houses 2 villagers");
+            } else if (gatherers[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Gatherer Hut: +4 food per worker");
+            } else if (campfires[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Campfire: +1 food/tick, +30 storage");
+            } else if (roads[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Road: path tile");
+            } else if (hoverRule == PLACE_BLOCKED_VILLAGER) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Blocked: villager on tile");
+            } else if (hoverRule == PLACE_CAMPFIRE_TOO_CLOSE) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Blocked: campfire too close");
+            } else if (!hoverAffordable) {
+                showTileTip = true;
+                if (buildMode == BUILD_HUT) {
+                    snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", HUT_WOOD_COST, HUT_STONE_COST);
+                } else if (buildMode == BUILD_GATHERER) {
+                    snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", GATHERER_WOOD_COST, GATHERER_STONE_COST);
+                } else if (buildMode == BUILD_CAMPFIRE) {
+                    snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
+                } else {
+                    snprintf(tileTip, sizeof(tileTip), "Need %d wood", ROAD_WOOD_COST);
+                }
+            }
+        }
+
+        if (CheckCollisionPointRec(mouse, hutButton)) {
+            menuTipTitle = "Hut";
+            menuTipBody = "Cost: 4 wood, 2 stone | Houses 2 villagers";
+        } else if (CheckCollisionPointRec(mouse, gathererButton)) {
+            menuTipTitle = "Gatherer Hut";
+            menuTipBody = "Cost: 3 wood, 1 stone | Produces food with workers";
+        } else if (CheckCollisionPointRec(mouse, campfireButton)) {
+            menuTipTitle = "Campfire";
+            menuTipBody = "Cost: 6 wood, 3 stone | +1 food/tick and +30 storage";
+        } else if (CheckCollisionPointRec(mouse, roadButton)) {
+            menuTipTitle = "Road";
+            menuTipBody = "Cost: 1 wood | Path tile for city planning";
         }
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -892,6 +941,13 @@ int main(void) {
         DrawText("3 Campfire", 294, 155, 18, (Color){67, 49, 35, 255});
         DrawText("4 Road", 432, 155, 18, (Color){67, 49, 35, 255});
 
+        if (menuTipTitle != NULL && menuTipBody != NULL) {
+            DrawRectangle(560, 56, 430, 58, (Color){255, 251, 242, 230});
+            DrawRectangleLines(560, 56, 430, 58, (Color){125, 98, 72, 255});
+            DrawText(menuTipTitle, 572, 64, 18, (Color){67, 49, 35, 255});
+            DrawText(menuTipBody, 572, 86, 14, (Color){82, 66, 51, 255});
+        }
+
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 194, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -906,6 +962,22 @@ int main(void) {
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
+        }
+
+        if (showTileTip && tileTip[0] != '\0') {
+            int tipW = 270;
+            int tipH = 34;
+            int tipX = (int)mouse.x + 16;
+            int tipY = (int)mouse.y + 14;
+            if (tipX + tipW > SCREEN_WIDTH - 10) {
+                tipX = SCREEN_WIDTH - tipW - 10;
+            }
+            if (tipY + tipH > SCREEN_HEIGHT - 10) {
+                tipY = SCREEN_HEIGHT - tipH - 10;
+            }
+            DrawRectangle(tipX, tipY, tipW, tipH, (Color){255, 251, 242, 230});
+            DrawRectangleLines(tipX, tipY, tipW, tipH, (Color){125, 98, 72, 255});
+            DrawText(tileTip, tipX + 10, tipY + 9, 14, (Color){82, 66, 51, 255});
         }
 
         // Draw starvation warning if food is critically low
