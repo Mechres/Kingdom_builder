@@ -98,18 +98,20 @@ This file tracks what has already been completed and what we plan to do next.
 - Implemented save/load (Ctrl+S / Ctrl+L) for persistence
 - Audio hooks in place (awaiting WAV assets)
 - Initial resource tuning complete (wood 18, gatherer cost 2)
+- Economy now has upkeep and no longer snowballs from huts alone
 
 ### Phase 6 - Iron Age Content (Next)
 
 - [x] Add a basic victory/end-game condition
-- [ ] Add new Iron Age buildings (workshop, watchtower, etc.)
-- [ ] Add Iron Age unlocks and progression rewards
-- [ ] Add more depth to settlement economy at late game
+- [x] Add new Iron Age buildings (workshop, etc.)
+- [x] Add Iron Age unlocks and progression rewards
+- [x] Add more depth to settlement economy at late game
 
 **Phase 6 Status:**
-- Victory condition: reach Iron Age + 30 population + 75% stability
+- Victory condition: reach Iron Age + 36 population + 80% stability + 1 workshop
 - Victory screen displays stats and celebration message
 - Player can continue playing after victory or restart with R
+- Workshops consume metal and contribute to stability
 
 ## Long-Term Goal
 

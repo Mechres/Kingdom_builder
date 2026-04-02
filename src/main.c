@@ -24,6 +24,9 @@
 #define MINE_STONE_COST 4
 #define TAVERN_WOOD_COST 5
 #define TAVERN_STONE_COST 3
+#define WORKSHOP_WOOD_COST 5
+#define WORKSHOP_STONE_COST 3
+#define WORKSHOP_METAL_COST 4
 #define MAX_VILLAGERS 64
 
 typedef enum {
@@ -40,7 +43,8 @@ typedef enum {
     BUILD_CAMPFIRE = 2,
     BUILD_ROAD = 3,
     BUILD_MINE = 4,
-    BUILD_TAVERN = 5
+    BUILD_TAVERN = 5,
+    BUILD_WORKSHOP = 6
 } BuildMode;
 
 typedef enum {
@@ -122,6 +126,16 @@ static int CountMines(bool mines[MAP_W][MAP_H]) {
     return count;
 }
 
+static int CountWorkshops(bool workshops[MAP_W][MAP_H]) {
+    int count = 0;
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (workshops[x][y]) count++;
+        }
+    }
+    return count;
+}
+
 static int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
     int count = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -167,9 +181,10 @@ static PlaceRuleResult ValidatePlacement(
     bool campfires[MAP_W][MAP_H],
     bool roads[MAP_W][MAP_H],
     bool mines[MAP_W][MAP_H],
+    bool workshops[MAP_W][MAP_H],
     Villager villagers[MAX_VILLAGERS]
 ) {
-    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy] || roads[gx][gy] || mines[gx][gy]) {
+    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy] || roads[gx][gy] || mines[gx][gy] || workshops[gx][gy]) {
         return PLACE_BLOCKED_BUILDING;
     }
 
@@ -435,13 +450,14 @@ typedef struct {
     bool campfires[MAP_W][MAP_H];
     bool roads[MAP_W][MAP_H];
     bool mines[MAP_W][MAP_H];
+    bool workshops[MAP_W][MAP_H];
     Villager villagers[MAX_VILLAGERS];
 } GameSaveData;
 
 static bool SaveGame(Age age, int food, int wood, int stone, int metal, float stability,
                      bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
                      bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
-                     bool mines[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
+                     bool mines[MAP_W][MAP_H], bool workshops[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
     FILE *file = fopen(SAVE_FILE, "wb");
     if (!file) return false;
 
@@ -457,6 +473,7 @@ static bool SaveGame(Age age, int food, int wood, int stone, int metal, float st
     memcpy(data.campfires, campfires, sizeof(data.campfires));
     memcpy(data.roads, roads, sizeof(data.roads));
     memcpy(data.mines, mines, sizeof(data.mines));
+    memcpy(data.workshops, workshops, sizeof(data.workshops));
     memcpy(data.villagers, villagers, sizeof(data.villagers));
 
     fwrite(&data, sizeof(GameSaveData), 1, file);
@@ -467,7 +484,7 @@ static bool SaveGame(Age age, int food, int wood, int stone, int metal, float st
 static bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *stability,
                      bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
                      bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
-                     bool mines[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
+                     bool mines[MAP_W][MAP_H], bool workshops[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
     FILE *file = fopen(SAVE_FILE, "rb");
     if (!file) return false;
 
@@ -488,6 +505,7 @@ static bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, flo
     memcpy(campfires, data.campfires, sizeof(data.campfires));
     memcpy(roads, data.roads, sizeof(data.roads));
     memcpy(mines, data.mines, sizeof(data.mines));
+    memcpy(workshops, data.workshops, sizeof(data.workshops));
     memcpy(villagers, data.villagers, sizeof(data.villagers));
 
     return true;
@@ -502,6 +520,7 @@ int main(void) {
     bool campfires[MAP_W][MAP_H] = {0};
     bool roads[MAP_W][MAP_H] = {0};
     bool mines[MAP_W][MAP_H] = {0};
+    bool workshops[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -567,6 +586,11 @@ int main(void) {
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
             statusTimer = 1.5f;
         }
+        if (!showAgeUpScreen && IsKeyPressed(KEY_SIX)) {
+            buildMode = BUILD_WORKSHOP;
+            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
+            statusTimer = 1.5f;
+        }
 
         if (statusTimer > 0.0f) {
             statusTimer -= dt;
@@ -582,6 +606,7 @@ int main(void) {
         Rectangle campfireButton = {260.0f, 150.0f, 106.0f, 28.0f};
         Rectangle roadButton = {374.0f, 150.0f, 88.0f, 28.0f};
         Rectangle mineButton = {470.0f, 150.0f, 76.0f, 28.0f};
+        Rectangle workshopButton = {554.0f, 150.0f, 112.0f, 28.0f};
         Rectangle ageContinueButton = {SCREEN_WIDTH * 0.5f - 90.0f, SCREEN_HEIGHT * 0.5f + 66.0f, 180.0f, 40.0f};
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
@@ -596,7 +621,7 @@ int main(void) {
         char tileTip[128] = "";
 
         if (inBounds) {
-            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, mines, villagers);
+            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, mines, workshops, villagers);
             if (buildMode == BUILD_HUT) {
                 hoverAffordable = wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST;
             } else if (buildMode == BUILD_GATHERER) {
@@ -605,8 +630,10 @@ int main(void) {
                 hoverAffordable = wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST;
             } else if (buildMode == BUILD_ROAD) {
                 hoverAffordable = wood >= ROAD_WOOD_COST;
-            } else {
+            } else if (buildMode == BUILD_MINE) {
                 hoverAffordable = (currentAge >= AGE_BRONZE && wood >= MINE_WOOD_COST && stone >= MINE_STONE_COST);
+            } else {
+                hoverAffordable = (currentAge >= AGE_IRON && wood >= WORKSHOP_WOOD_COST && stone >= WORKSHOP_STONE_COST && metal >= WORKSHOP_METAL_COST);
             }
             hoverValid = (hoverRule == PLACE_OK) && hoverAffordable;
 
@@ -615,7 +642,7 @@ int main(void) {
                 snprintf(tileTip, sizeof(tileTip), "Hut: houses 2 villagers");
             } else if (gatherers[hoverGx][hoverGy]) {
                 showTileTip = true;
-                snprintf(tileTip, sizeof(tileTip), "Gatherer Hut: +4 food per worker");
+                snprintf(tileTip, sizeof(tileTip), "Gatherer Hut: +3 food per worker");
             } else if (campfires[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Campfire: +1 food/tick, +30 storage");
@@ -625,6 +652,9 @@ int main(void) {
             } else if (mines[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Mine: +2 metal/tick");
+            } else if (workshops[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Workshop: +stability, consumes metal");
             } else if (hoverRule == PLACE_BLOCKED_VILLAGER) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Blocked: villager on tile");
@@ -641,10 +671,18 @@ int main(void) {
                     snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                 } else if (buildMode == BUILD_ROAD) {
                     snprintf(tileTip, sizeof(tileTip), "Need %d wood", ROAD_WOOD_COST);
-                } else if (currentAge < AGE_BRONZE) {
-                    snprintf(tileTip, sizeof(tileTip), "Requires Bronze Age");
+                } else if (buildMode == BUILD_MINE) {
+                    if (currentAge < AGE_BRONZE) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Bronze Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", MINE_WOOD_COST, MINE_STONE_COST);
+                    }
                 } else {
-                    snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", MINE_WOOD_COST, MINE_STONE_COST);
+                    if (currentAge < AGE_IRON) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Iron Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need %d wood, %d stone, and %d metal", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
+                    }
                 }
             }
         }
@@ -664,6 +702,9 @@ int main(void) {
         } else if (CheckCollisionPointRec(mouse, mineButton)) {
             menuTipTitle = "Mine";
             menuTipBody = "Bronze+ | Cost: 4 wood, 4 stone | Produces metal";
+        } else if (CheckCollisionPointRec(mouse, workshopButton)) {
+            menuTipTitle = "Workshop";
+            menuTipBody = "Iron+ | Cost: 5 wood, 3 stone, 4 metal | Boosts stability";
         }
 
         if (!showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -692,13 +733,18 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
                 statusTimer = 1.5f;
                 clickedBuildMenu = true;
+            } else if (CheckCollisionPointRec(mouse, workshopButton)) {
+                buildMode = BUILD_WORKSHOP;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
+                statusTimer = 1.5f;
+                clickedBuildMenu = true;
             }
         }
 
         if (!showAgeUpScreen && !clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, villagers);
+            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);
             if (placeRule == PLACE_OK) {
                 if (buildMode == BUILD_HUT) {
                     if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
@@ -736,17 +782,19 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a campfire", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                         statusTimer = 2.0f;
                     }
-                } else {
-                    if (buildMode == BUILD_ROAD && wood >= ROAD_WOOD_COST) {
+                } else if (buildMode == BUILD_ROAD) {
+                    if (wood >= ROAD_WOOD_COST) {
                         roads[gx][gy] = true;
                         wood -= ROAD_WOOD_COST;
                         PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built road: -%d wood", ROAD_WOOD_COST);
                         statusTimer = 1.7f;
-                    } else if (buildMode == BUILD_ROAD) {
+                    } else {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood for a road", ROAD_WOOD_COST);
                         statusTimer = 1.7f;
-                    } else if (currentAge < AGE_BRONZE) {
+                    }
+                } else if (buildMode == BUILD_MINE) {
+                    if (currentAge < AGE_BRONZE) {
                         snprintf(statusMessage, sizeof(statusMessage), "Mine requires Bronze Age");
                         statusTimer = 1.7f;
                     } else if (wood >= MINE_WOOD_COST && stone >= MINE_STONE_COST) {
@@ -758,6 +806,22 @@ int main(void) {
                         statusTimer = 2.0f;
                     } else {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a mine", MINE_WOOD_COST, MINE_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
+                } else if (buildMode == BUILD_WORKSHOP) {
+                    if (currentAge < AGE_IRON) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Workshop requires Iron Age");
+                        statusTimer = 1.7f;
+                    } else if (wood >= WORKSHOP_WOOD_COST && stone >= WORKSHOP_STONE_COST && metal >= WORKSHOP_METAL_COST) {
+                        workshops[gx][gy] = true;
+                        wood -= WORKSHOP_WOOD_COST;
+                        stone -= WORKSHOP_STONE_COST;
+                        metal -= WORKSHOP_METAL_COST;
+                        PlayBuildSound();
+                        snprintf(statusMessage, sizeof(statusMessage), "Built workshop: -%d wood, -%d stone, -%d metal", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood, %d stone, and %d metal for a workshop", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
                         statusTimer = 2.0f;
                     }
                 }
@@ -800,6 +864,11 @@ int main(void) {
                 PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed mine");
                 statusTimer = 1.7f;
+            } else if (workshops[gx][gy]) {
+                workshops[gx][gy] = false;
+                PlayRemoveSound();
+                snprintf(statusMessage, sizeof(statusMessage), "Removed workshop");
+                statusTimer = 1.7f;
             }
         }
 
@@ -824,12 +893,20 @@ int main(void) {
 
         if (showAgeUpScreen && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) {
             showAgeUpScreen = false;
-            snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            if (currentAge == AGE_BRONZE) {
+                snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            } else {
+                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: advanced systems are now available.");
+            }
             statusTimer = 2.4f;
         }
         if (showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, ageContinueButton)) {
             showAgeUpScreen = false;
-            snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            if (currentAge == AGE_BRONZE) {
+                snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            } else {
+                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: advanced systems are now available.");
+            }
             statusTimer = 2.4f;
         }
 
@@ -841,6 +918,7 @@ int main(void) {
                     campfires[x][y] = false;
                     roads[x][y] = false;
                     mines[x][y] = false;
+                    workshops[x][y] = false;
                 }
             }
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -861,7 +939,7 @@ int main(void) {
 
         // Save game: Ctrl+S
         if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S)) {
-            if (SaveGame(currentAge, food, wood, stone, metal, stability, huts, gatherers, campfires, roads, mines, villagers)) {
+            if (SaveGame(currentAge, food, wood, stone, metal, stability, huts, gatherers, campfires, roads, mines, workshops, villagers)) {
                 snprintf(statusMessage, sizeof(statusMessage), "Game saved successfully!");
                 statusTimer = 2.0f;
             } else {
@@ -872,7 +950,7 @@ int main(void) {
 
         // Load game: Ctrl+L
         if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_L)) {
-            if (LoadGame(&currentAge, &food, &wood, &stone, &metal, &stability, huts, gatherers, campfires, roads, mines, villagers)) {
+            if (LoadGame(&currentAge, &food, &wood, &stone, &metal, &stability, huts, gatherers, campfires, roads, mines, workshops, villagers)) {
                 snprintf(statusMessage, sizeof(statusMessage), "Game loaded successfully!");
                 statusTimer = 2.0f;
                 tickCount = 0;
@@ -888,6 +966,7 @@ int main(void) {
         int campfireCount = CountCampfires(campfires);
         int roadCount = CountRoads(roads);
         int mineCount = CountMines(mines);
+        int workshopCount = CountWorkshops(workshops);
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
@@ -906,15 +985,24 @@ int main(void) {
 
             int workingGatherers = CountWorkersAtGatherers(villagers);
 
-            food += 2 + hutCount;
-            wood += 1 + hutCount / 2;
-            stone += 1 + hutCount / 3;
+            food += 1;
+            wood += 1;
+            if (currentAge >= AGE_BRONZE) {
+                stone += 1;
+            }
 
-            food += workingGatherers * 4;
+            food += workingGatherers * 3;
             food += campfireCount;
             metal += mineCount * 2;
 
-            int upkeep = hutCount;
+            if (currentAge >= AGE_IRON) {
+                metal -= workshopCount;
+                if (metal < 0) {
+                    metal = 0;
+                }
+            }
+
+            int upkeep = hutCount / 2 + gathererCount;
             food -= upkeep;
             if (food < 0) food = 0;
 
@@ -971,6 +1059,10 @@ int main(void) {
                     targetStability += 10.0f;
                 }
             }
+
+            if (workshopCount > 0 && currentAge >= AGE_IRON) {
+                targetStability += workshopCount * 4.0f;
+            }
             
             // Clamp to 0-100 and smooth transitions
             if (targetStability > 100.0f) targetStability = 100.0f;
@@ -981,7 +1073,7 @@ int main(void) {
             stability += stabilityChange;
 
             // Check if we can advance to the next age based on tech requirements.
-            int foodPerSecond = 2 + hutCount + (workingGatherers * 4) + campfireCount;
+            int foodPerSecond = 1 + (workingGatherers * 3) + campfireCount;
             if (currentAge == AGE_STONE) {
                 canAdvance = (villagerCount >= 15 && foodPerSecond >= 10);
             } else if (currentAge == AGE_BRONZE) {
@@ -991,7 +1083,7 @@ int main(void) {
             }
 
             // Check victory condition: reached Iron Age with thriving settlement
-            if (!hasWon && currentAge == AGE_IRON && villagerCount >= 30 && stability >= 75.0f) {
+            if (!hasWon && currentAge == AGE_IRON && villagerCount >= 36 && stability >= 80.0f && workshopCount >= 1) {
                 hasWon = true;
                 snprintf(statusMessage, sizeof(statusMessage), "Your settlement has flourished into a grand civilization!");
                 statusTimer = 5.0f;
@@ -1039,11 +1131,15 @@ int main(void) {
                     fill = (Color){187, 214, 157, 255};
                 }
 
+                if (workshops[x][y]) {
+                    fill = (Color){222, 198, 122, 255};
+                }
+
                 if (campfires[x][y]) {
                     fill = (Color){221, 176, 120, 255};
                 }
 
-                if (roads[x][y] && !huts[x][y] && !gatherers[x][y] && !campfires[x][y] && !mines[x][y]) {
+                if (roads[x][y] && !huts[x][y] && !gatherers[x][y] && !campfires[x][y] && !mines[x][y] && !workshops[x][y]) {
                     fill = (Color){196, 180, 156, 255};
                 }
 
@@ -1091,6 +1187,12 @@ int main(void) {
                     DrawRectangleLinesEx(mineBody, 2.0f, (Color){78, 82, 92, 255});
                     DrawCircleV((Vector2){p.x - tw * 0.06f, p.y - th * 0.40f}, 3.0f * zoom, (Color){200, 214, 255, 255});
                     DrawCircleV((Vector2){p.x + tw * 0.05f, p.y - th * 0.48f}, 2.5f * zoom, (Color){165, 198, 255, 255});
+                } else if (workshops[x][y]) {
+                    Rectangle workshopBody = {p.x - tw * 0.17f, p.y - th * 0.62f, tw * 0.34f, th * 0.58f};
+                    DrawRectangleRounded(workshopBody, 0.15f, 4, (Color){186, 161, 83, 255});
+                    DrawRectangleLinesEx(workshopBody, 2.0f, (Color){112, 92, 46, 255});
+                    DrawCircleV((Vector2){p.x - tw * 0.05f, p.y - th * 0.42f}, 3.0f * zoom, (Color){255, 241, 170, 255});
+                    DrawCircleV((Vector2){p.x + tw * 0.05f, p.y - th * 0.50f}, 2.5f * zoom, (Color){214, 186, 92, 255});
                 }
             }
         }
@@ -1128,10 +1230,14 @@ int main(void) {
             } else if (buildMode == BUILD_ROAD) {
                 DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){130, 112, 90, 210});
                 DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){130, 112, 90, 210});
-            } else {
+            } else if (buildMode == BUILD_MINE) {
                 Rectangle mineGhost = {p.x - tw * 0.16f, p.y - th * 0.55f, tw * 0.32f, th * 0.50f};
                 DrawRectangleRounded(mineGhost, 0.15f, 4, (Color){115, 121, 133, 150});
                 DrawRectangleLinesEx(mineGhost, 2.0f, (Color){78, 82, 92, 180});
+            } else {
+                Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
+                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
+                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){112, 92, 46, 180});
             }
         }
 
@@ -1158,10 +1264,10 @@ int main(void) {
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
         }
 
-        DrawRectangle(16, 16, 560, 232, (Color){255, 251, 242, 220});
-        DrawRectangleLines(16, 16, 560, 232, (Color){125, 98, 72, 255});
+        DrawRectangle(16, 16, 680, 232, (Color){255, 251, 242, 220});
+        DrawRectangleLines(16, 16, 680, 232, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | 4 Road | 5 Mine | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
+        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | 4 Road | 5 Mine | 6 Workshop | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d   Metal: %d/%d", food, storageCap, wood, storageCap, stone, storageCap, metal, storageCap), 28, 88, 16, (Color){82, 66, 51, 255});
 
         float stabilityBarWidth = 220.0f;
@@ -1182,22 +1288,26 @@ int main(void) {
         Color campfireButtonFill = (buildMode == BUILD_CAMPFIRE) ? (Color){194, 97, 53, 255} : (Color){220, 206, 184, 255};
         Color roadButtonFill = (buildMode == BUILD_ROAD) ? (Color){142, 124, 102, 255} : (Color){220, 206, 184, 255};
         Color mineButtonFill = (buildMode == BUILD_MINE) ? (Color){115, 121, 133, 255} : (Color){220, 206, 184, 255};
+        Color workshopButtonFill = (buildMode == BUILD_WORKSHOP) ? (Color){186, 161, 83, 255} : (Color){220, 206, 184, 255};
 
         DrawRectangleRounded(hutButton, 0.2f, 6, hutButtonFill);
         DrawRectangleRounded(gathererButton, 0.2f, 6, gathererButtonFill);
         DrawRectangleRounded(campfireButton, 0.2f, 6, campfireButtonFill);
         DrawRectangleRounded(roadButton, 0.2f, 6, roadButtonFill);
         DrawRectangleRounded(mineButton, 0.2f, 6, mineButtonFill);
+        DrawRectangleRounded(workshopButton, 0.2f, 6, workshopButtonFill);
         DrawRectangleRoundedLines(hutButton, 0.2f, 6, (Color){96, 61, 33, 255});
         DrawRectangleRoundedLines(gathererButton, 0.2f, 6, (Color){56, 88, 52, 255});
         DrawRectangleRoundedLines(campfireButton, 0.2f, 6, (Color){98, 47, 26, 255});
         DrawRectangleRoundedLines(roadButton, 0.2f, 6, (Color){90, 74, 58, 255});
         DrawRectangleRoundedLines(mineButton, 0.2f, 6, (Color){78, 82, 92, 255});
+        DrawRectangleRoundedLines(workshopButton, 0.2f, 6, (Color){120, 108, 62, 255});
         DrawText("1 Hut", 52, 155, 18, (Color){67, 49, 35, 255});
         DrawText("2 Gather", 148, 155, 18, (Color){67, 49, 35, 255});
         DrawText("3 Fire", 286, 155, 18, (Color){67, 49, 35, 255});
         DrawText("4 Road", 386, 155, 18, (Color){67, 49, 35, 255});
         DrawText("5 Mine", 480, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("6 Work", 576, 155, 18, (Color){67, 49, 35, 255});
 
         if (menuTipTitle != NULL && menuTipBody != NULL) {
             DrawRectangle(560, 56, 430, 58, (Color){255, 251, 242, 230});
@@ -1215,7 +1325,7 @@ int main(void) {
             }
         }
 
-        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : ((buildMode == BUILD_CAMPFIRE) ? "Campfire" : ((buildMode == BUILD_ROAD) ? "Road" : "Mine")));
+        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : ((buildMode == BUILD_CAMPFIRE) ? "Campfire" : ((buildMode == BUILD_ROAD) ? "Road" : ((buildMode == BUILD_MINE) ? "Mine" : "Workshop"))));
         int workingGatherers = CountWorkersAtGatherers(villagers);
 
         // Draw right-side settlement stats panel for cleaner layout
@@ -1231,9 +1341,10 @@ int main(void) {
         DrawText(TextFormat("Campfires: %d", campfireCount), statsPanelX + 12, statsPanelY + 82, 14, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Roads: %d", roadCount), statsPanelX + 12, statsPanelY + 102, 14, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Mines: %d", mineCount), statsPanelX + 12, statsPanelY + 122, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Working: %d", workingGatherers), statsPanelX + 12, statsPanelY + 150, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Pop: %d/%d", villagerCount, population), statsPanelX + 12, statsPanelY + 170, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, statsPanelY + 198, 12, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Workshops: %d", workshopCount), statsPanelX + 12, statsPanelY + 142, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Working: %d", workingGatherers), statsPanelX + 12, statsPanelY + 162, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Pop: %d/%d", villagerCount, population), statsPanelX + 12, statsPanelY + 182, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, statsPanelY + 202, 12, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
@@ -1288,7 +1399,7 @@ int main(void) {
             DrawText(ageUpTitle, (int)panel.x + 186, (int)panel.y + 26, 34, (Color){67, 49, 35, 255});
             DrawText(ageUpSubtitle, (int)panel.x + 156, (int)panel.y + 76, 24, (Color){104, 78, 54, 255});
             DrawText("Your settlement can now grow into more advanced systems.", (int)panel.x + 56, (int)panel.y + 126, 18, (Color){82, 66, 51, 255});
-            DrawText("Next unlocks: metal, mines, and deeper progression.", (int)panel.x + 64, (int)panel.y + 154, 18, (Color){82, 66, 51, 255});
+            DrawText("Next unlocks: metal, mines, workshops, and deeper progression.", (int)panel.x + 40, (int)panel.y + 154, 18, (Color){82, 66, 51, 255});
 
             DrawRectangleRounded(ageContinueButton, 0.2f, 8, (Color){120, 180, 120, 255});
             DrawRectangleLinesEx(ageContinueButton, 2.0f, (Color){60, 120, 60, 255});
