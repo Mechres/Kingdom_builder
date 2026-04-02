@@ -50,6 +50,10 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Bronze Age advance button click handling fixed so it works during normal play.
 - **NEW:** Tooltips added for build menu buttons (cost/output) and hovered map tiles (building info/placement feedback).
 - **NEW:** First age-up modal screen added; game pauses on Bronze Age transition until confirmed.
+- **NEW:** Bronze/Iron unlock flow added with age-specific advancement requirements.
+- **NEW:** Metal resource added with storage and HUD tracking.
+- **NEW:** Mine building added (Bronze+), producing metal each tick.
+- **NEW:** Tech requirements now gate age progression (Stone->Bronze and Bronze->Iron).
 
 ## Next Phase Plan
 
@@ -76,10 +80,10 @@ This file tracks what has already been completed and what we plan to do next.
 ### Phase 4 - Progression Systems
 
 - [x] Add the first age-up screen
-- [ ] Add Bronze/Iron Age unlocks
-- [ ] Add a new resource such as metal
-- [ ] Add a new production building such as a mine or workshop
-- [ ] Add tech requirements for advancing ages
+- [x] Add Bronze/Iron Age unlocks
+- [x] Add a new resource such as metal
+- [x] Add a new production building such as a mine or workshop
+- [x] Add tech requirements for advancing ages
 
 ### Phase 5 - Polish
 
