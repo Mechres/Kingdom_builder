@@ -1,0 +1,92 @@
+# Kingdom Builder Development Roadmap
+
+This file tracks what has already been completed and what we plan to do next.
+
+## Completed So Far
+
+- [x] Decide to use C + raylib instead of a full game engine
+- [x] Create a beginner-friendly project plan
+- [x] Set up raylib build scripts for vcpkg + GCC
+- [x] Add runtime DLL staging for Windows
+- [x] Add one-command dev run script
+- [x] Build the first playable prototype
+- [x] Add an isometric grid renderer
+- [x] Add pan and zoom camera controls
+- [x] Add place/remove hut interaction
+- [x] Add resource counters for food, wood, and stone
+- [x] Add a 1-second simulation tick
+- [x] Make hut placement consume resources
+- [x] Add feedback messages for build actions
+- [x] Add a basic villager system
+- [x] Add villager home assignment
+- [x] Add villager movement and wandering
+- [x] Fix villager movement so they leave the hut area more clearly
+- [x] Add a second building type: gatherer hut
+- [x] Make gatherer huts produce food
+- [x] Give villagers real jobs instead of only wandering
+- [x] Assign villagers to gatherer huts
+- [x] Make villager movement use task targets
+- [x] Add simple job states: idle, gather, deliver, rest
+- [x] Update the README with current build and run instructions
+- [x] Update the game idea notes with a next-phase plan
+
+## Current Prototype State
+
+- The game runs from `scripts/dev-run.ps1`.
+- The map is grid-based and rendered in an isometric style.
+- The player can place huts and gatherer huts.
+- Huts cost wood and stone.
+- Gatherer huts generate food over time.
+- Villagers exist as a simple population layer.
+- Some villagers can now be assigned to gatherer huts and perform work cycles.
+- The UI shows resources, population, and build mode.
+
+## Next Phase Plan
+
+### Phase 1 - Make Villagers Useful
+
+- [ ] Add a basic storage system for delivered resources
+
+### Phase 2 - Stone Age Economy
+
+- [ ] Add a campfire or town center
+- [ ] Add a real food consumption system
+- [ ] Add a starvation or low-food warning
+- [ ] Add a happiness or stability meter
+- [ ] Add a simple win/advance condition for the Stone Age
+
+### Phase 3 - Better Building Flow
+
+- [ ] Add a build menu instead of using only 1 and 2 keys
+- [ ] Add building previews before placement
+- [ ] Add grid collision rules for building placement
+- [ ] Add roads or paths for better city planning
+- [ ] Add building tooltips with cost and output
+
+### Phase 4 - Progression Systems
+
+- [ ] Add the first age-up screen
+- [ ] Add Bronze/Iron Age unlocks
+- [ ] Add a new resource such as metal
+- [ ] Add a new production building such as a mine or workshop
+- [ ] Add tech requirements for advancing ages
+
+### Phase 5 - Polish
+
+- [ ] Improve UI layout and readability
+- [ ] Add better art placeholders or icons
+- [ ] Add sound effects for build and resource actions
+- [ ] Add save and load
+- [ ] Add balancing pass for economy numbers
+
+## Long-Term Goal
+
+- [ ] Reach a full cozy settlement loop from Stone Age to Modern Age
+- [ ] Keep the game readable, relaxed, and small enough to finish
+- [ ] Add enough progression that each age feels meaningfully different
+
+## Suggested Working Rule
+
+- Finish one small loop before adding the next system.
+- Keep the prototype fun before expanding scope.
+- Prefer simple systems that stack well over complex systems too early.

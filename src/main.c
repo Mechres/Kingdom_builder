@@ -14,17 +14,30 @@
 
 #define HUT_WOOD_COST 4
 #define HUT_STONE_COST 2
+#define GATHERER_WOOD_COST 3
+#define GATHERER_STONE_COST 1
 #define MAX_VILLAGERS 64
 
 typedef enum {
     VILLAGER_HOME = 0,
-    VILLAGER_WANDER = 1
+    VILLAGER_WANDER = 1,
+    VILLAGER_TRAVEL_WORK = 2,
+    VILLAGER_WORK = 3,
+    VILLAGER_RETURN_HOME = 4
 } VillagerState;
+
+typedef enum {
+    BUILD_HUT = 0,
+    BUILD_GATHERER = 1
+} BuildMode;
 
 typedef struct {
     bool active;
+    bool hasJob;
     int homeX;
     int homeY;
+    int jobX;
+    int jobY;
     float x;
     float y;
     float targetX;
@@ -44,10 +57,30 @@ static int CountHuts(bool huts[MAP_W][MAP_H]) {
     return count;
 }
 
+static int CountGatherers(bool gatherers[MAP_W][MAP_H]) {
+    int count = 0;
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (gatherers[x][y]) count++;
+        }
+    }
+    return count;
+}
+
 static int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
     int count = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (villagers[i].active && villagers[i].homeX == homeX && villagers[i].homeY == homeY) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static int CountWorkersAtGatherers(Villager villagers[MAX_VILLAGERS]) {
+    int count = 0;
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (villagers[i].active && villagers[i].hasJob && villagers[i].state == VILLAGER_WORK) {
             count++;
         }
     }
@@ -66,20 +99,90 @@ static int FindAvailableHut(bool huts[MAP_W][MAP_H], Villager villagers[MAX_VILL
     return -1;
 }
 
+static int ClampInt(int value, int minValue, int maxValue) {
+    if (value < minValue) {
+        return minValue;
+    }
+    if (value > maxValue) {
+        return maxValue;
+    }
+    return value;
+}
+
+static int FindFreeVillager(Villager villagers[MAX_VILLAGERS]) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (villagers[i].active && !villagers[i].hasJob) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static void PickWanderTarget(Villager *villager) {
+    int offsetX = GetRandomValue(-4, 4);
+    int offsetY = GetRandomValue(-4, 4);
+    if (offsetX == 0 && offsetY == 0) {
+        offsetX = 2;
+    }
+
+    int targetX = ClampInt(villager->homeX + offsetX, 0, MAP_W - 1);
+    int targetY = ClampInt(villager->homeY + offsetY, 0, MAP_H - 1);
+
+    villager->targetX = (float)targetX + 0.5f;
+    villager->targetY = (float)targetY + 0.5f;
+}
+
 static void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (!villagers[i].active) {
             villagers[i].active = true;
+            villagers[i].hasJob = false;
             villagers[i].homeX = homeX;
             villagers[i].homeY = homeY;
+            villagers[i].jobX = -1;
+            villagers[i].jobY = -1;
             villagers[i].x = (float)homeX + 0.5f;
             villagers[i].y = (float)homeY + 0.5f;
             villagers[i].targetX = villagers[i].x;
             villagers[i].targetY = villagers[i].y;
             villagers[i].speed = 1.35f;
-            villagers[i].timer = 1.0f;
+            villagers[i].timer = 0.6f;
             villagers[i].state = VILLAGER_HOME;
             return;
+        }
+    }
+}
+
+static void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W][MAP_H]) {
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (!gatherers[x][y]) {
+                continue;
+            }
+
+            bool occupied = false;
+            for (int i = 0; i < MAX_VILLAGERS; i++) {
+                if (villagers[i].active && villagers[i].hasJob && villagers[i].jobX == x && villagers[i].jobY == y) {
+                    occupied = true;
+                    break;
+                }
+            }
+
+            if (occupied) {
+                continue;
+            }
+
+            int villagerIndex = FindFreeVillager(villagers);
+            if (villagerIndex >= 0) {
+                villagers[villagerIndex].hasJob = true;
+                villagers[villagerIndex].jobX = x;
+                villagers[villagerIndex].jobY = y;
+                villagers[villagerIndex].targetX = (float)x + 0.5f;
+                villagers[villagerIndex].targetY = (float)y + 0.5f;
+                villagers[villagerIndex].state = VILLAGER_TRAVEL_WORK;
+                villagers[villagerIndex].timer = 0.0f;
+            }
         }
     }
 }
@@ -106,21 +209,53 @@ static void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt) {
             }
         }
 
+        if (villagers[i].hasJob) {
+            if (villagers[i].state == VILLAGER_TRAVEL_WORK) {
+                float jobDx = villagers[i].targetX - villagers[i].x;
+                float jobDy = villagers[i].targetY - villagers[i].y;
+                if ((jobDx * jobDx + jobDy * jobDy) <= 0.01f) {
+                    villagers[i].state = VILLAGER_WORK;
+                    villagers[i].timer = 2.5f + (float)GetRandomValue(0, 2) * 0.5f;
+                    villagers[i].targetX = (float)villagers[i].jobX + 0.5f;
+                    villagers[i].targetY = (float)villagers[i].jobY + 0.5f;
+                }
+            } else if (villagers[i].state == VILLAGER_WORK) {
+                villagers[i].timer -= dt;
+                if (villagers[i].timer <= 0.0f) {
+                    villagers[i].state = VILLAGER_RETURN_HOME;
+                    villagers[i].targetX = (float)villagers[i].homeX + 0.5f;
+                    villagers[i].targetY = (float)villagers[i].homeY + 0.5f;
+                    villagers[i].timer = 0.0f;
+                }
+            } else if (villagers[i].state == VILLAGER_RETURN_HOME) {
+                float homeDx = villagers[i].targetX - villagers[i].x;
+                float homeDy = villagers[i].targetY - villagers[i].y;
+                if ((homeDx * homeDx + homeDy * homeDy) <= 0.01f) {
+                    villagers[i].state = VILLAGER_HOME;
+                    villagers[i].timer = 0.8f + (float)GetRandomValue(0, 2) * 0.4f;
+                }
+            } else if (villagers[i].state == VILLAGER_HOME) {
+                villagers[i].timer -= dt;
+                if (villagers[i].timer <= 0.0f) {
+                    villagers[i].state = VILLAGER_TRAVEL_WORK;
+                    villagers[i].targetX = (float)villagers[i].jobX + 0.5f;
+                    villagers[i].targetY = (float)villagers[i].jobY + 0.5f;
+                }
+            }
+        } else {
         villagers[i].timer -= dt;
         if (villagers[i].timer <= 0.0f) {
             if (villagers[i].state == VILLAGER_HOME) {
-                float offsetX = (float)GetRandomValue(-2, 2) * 0.25f;
-                float offsetY = (float)GetRandomValue(-2, 2) * 0.25f;
-                villagers[i].targetX = (float)villagers[i].homeX + 0.5f + offsetX;
-                villagers[i].targetY = (float)villagers[i].homeY + 0.5f + offsetY;
+                PickWanderTarget(&villagers[i]);
                 villagers[i].state = VILLAGER_WANDER;
-                villagers[i].timer = 2.0f + (float)GetRandomValue(0, 2);
+                villagers[i].timer = 3.0f + (float)GetRandomValue(0, 3);
             } else {
                 villagers[i].targetX = (float)villagers[i].homeX + 0.5f;
                 villagers[i].targetY = (float)villagers[i].homeY + 0.5f;
                 villagers[i].state = VILLAGER_HOME;
-                villagers[i].timer = 1.0f + (float)GetRandomValue(0, 1);
+                villagers[i].timer = 0.8f + (float)GetRandomValue(0, 2) * 0.4f;
             }
+        }
         }
     }
 }
@@ -169,6 +304,7 @@ int main(void) {
     SetTargetFPS(60);
 
     bool huts[MAP_W][MAP_H] = {0};
+    bool gatherers[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -184,6 +320,7 @@ int main(void) {
     char statusMessage[96] = "Place huts to grow your settlement.";
     float statusTimer = 0.0f;
     Villager villagers[MAX_VILLAGERS] = {0};
+    BuildMode buildMode = BUILD_HUT;
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
@@ -199,6 +336,17 @@ int main(void) {
         if (zoom < 0.35f) zoom = 0.35f;
         if (zoom > 2.5f) zoom = 2.5f;
 
+        if (IsKeyPressed(KEY_ONE)) {
+            buildMode = BUILD_HUT;
+            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
+            statusTimer = 1.5f;
+        }
+        if (IsKeyPressed(KEY_TWO)) {
+            buildMode = BUILD_GATHERER;
+            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
+            statusTimer = 1.5f;
+        }
+
         if (statusTimer > 0.0f) {
             statusTimer -= dt;
             if (statusTimer <= 0.0f) {
@@ -213,16 +361,29 @@ int main(void) {
         if (inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            if (!huts[gx][gy]) {
-                if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
-                    huts[gx][gy] = true;
-                    wood -= HUT_WOOD_COST;
-                    stone -= HUT_STONE_COST;
-                    snprintf(statusMessage, sizeof(statusMessage), "Built hut: -%d wood, -%d stone", HUT_WOOD_COST, HUT_STONE_COST);
-                    statusTimer = 2.0f;
+            if (!huts[gx][gy] && !gatherers[gx][gy]) {
+                if (buildMode == BUILD_HUT) {
+                    if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
+                        huts[gx][gy] = true;
+                        wood -= HUT_WOOD_COST;
+                        stone -= HUT_STONE_COST;
+                        snprintf(statusMessage, sizeof(statusMessage), "Built hut: -%d wood, -%d stone", HUT_WOOD_COST, HUT_STONE_COST);
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a hut", HUT_WOOD_COST, HUT_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
                 } else {
-                    snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a hut", HUT_WOOD_COST, HUT_STONE_COST);
-                    statusTimer = 2.0f;
+                    if (wood >= GATHERER_WOOD_COST && stone >= GATHERER_STONE_COST) {
+                        gatherers[gx][gy] = true;
+                        wood -= GATHERER_WOOD_COST;
+                        stone -= GATHERER_STONE_COST;
+                        snprintf(statusMessage, sizeof(statusMessage), "Built gatherer hut: -%d wood, -%d stone", GATHERER_WOOD_COST, GATHERER_STONE_COST);
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a gatherer hut", GATHERER_WOOD_COST, GATHERER_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
                 }
             }
         }
@@ -233,6 +394,10 @@ int main(void) {
                 huts[gx][gy] = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Removed hut");
                 statusTimer = 2.0f;
+            } else if (gatherers[gx][gy]) {
+                gatherers[gx][gy] = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Removed gatherer hut");
+                statusTimer = 2.0f;
             }
         }
 
@@ -240,6 +405,7 @@ int main(void) {
             for (int y = 0; y < MAP_H; y++) {
                 for (int x = 0; x < MAP_W; x++) {
                     huts[x][y] = false;
+                    gatherers[x][y] = false;
                 }
             }
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -253,6 +419,7 @@ int main(void) {
         }
 
         int hutCount = CountHuts(huts);
+        int gathererCount = CountGatherers(gatherers);
         int population = hutCount * 2;
 
         UpdateVillagers(villagers, dt);
@@ -262,9 +429,15 @@ int main(void) {
             tickAccumulator -= 1.0f;
             tickCount++;
 
+            AssignGathererJobs(villagers, gatherers);
+
+            int workingGatherers = CountWorkersAtGatherers(villagers);
+
             food += 2 + hutCount;
             wood += 1 + hutCount / 2;
             stone += 1 + hutCount / 3;
+
+            food += workingGatherers * 4;
 
             int upkeep = hutCount;
             food -= upkeep;
@@ -315,6 +488,10 @@ int main(void) {
                     fill = (Color){229, 208, 170, 255};
                 }
 
+                if (gatherers[x][y]) {
+                    fill = (Color){187, 214, 157, 255};
+                }
+
                 DrawIsoTile(p.x, p.y, tw, th, fill, border);
 
                 if (huts[x][y]) {
@@ -328,6 +505,17 @@ int main(void) {
                     };
                     DrawRectangleRounded(hut, 0.2f, 4, (Color){181, 118, 72, 255});
                     DrawRectangleLinesEx(hut, 2.0f, (Color){96, 61, 33, 255});
+                } else if (gatherers[x][y]) {
+                    float hutW = tw * 0.35f;
+                    float hutH = th * 0.65f;
+                    Rectangle hut = {
+                        p.x - hutW * 0.5f,
+                        p.y - hutH,
+                        hutW,
+                        hutH
+                    };
+                    DrawRectangleRounded(hut, 0.2f, 4, (Color){91, 140, 83, 255});
+                    DrawRectangleLinesEx(hut, 2.0f, (Color){56, 88, 52, 255});
                 }
             }
         }
@@ -337,20 +525,28 @@ int main(void) {
                 continue;
             }
 
-            Vec2 vp = GridToScreen((int)floorf(villagers[i].x), (int)floorf(villagers[i].y), zoom, camOffset);
-            float offsetX = (villagers[i].x - floorf(villagers[i].x)) * TILE_W * 0.5f * zoom;
-            float offsetY = (villagers[i].y - floorf(villagers[i].y)) * TILE_H * 0.5f * zoom;
-            float drawX = vp.x + offsetX - (TILE_W * 0.12f * zoom);
-            float drawY = vp.y + offsetY - (TILE_H * 0.55f * zoom);
+            float worldX = (villagers[i].x - villagers[i].y) * (TILE_W * 0.5f);
+            float worldY = (villagers[i].x + villagers[i].y) * (TILE_H * 0.5f);
+            float drawX = (worldX + camOffset.x) * zoom;
+            float drawY = (worldY + camOffset.y) * zoom;
+            drawX -= TILE_W * 0.12f * zoom;
+            drawY -= TILE_H * 0.55f * zoom;
 
-            DrawCircleV((Vector2){drawX, drawY}, 5.0f * zoom, (Color){82, 66, 51, 255});
+            Color villagerColor = (Color){82, 66, 51, 255};
+            if (villagers[i].hasJob && villagers[i].state == VILLAGER_WORK) {
+                villagerColor = (Color){78, 114, 74, 255};
+            } else if (villagers[i].hasJob) {
+                villagerColor = (Color){99, 88, 58, 255};
+            }
+
+            DrawCircleV((Vector2){drawX, drawY}, 5.0f * zoom, villagerColor);
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
         }
 
         DrawRectangle(16, 16, 520, 156, (Color){255, 251, 242, 220});
         DrawRectangleLines(16, 16, 520, 156, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-        DrawText("WASD/Arrows pan | Q/E zoom | LMB place | RMB remove | R reset", 28, 58, 18, (Color){82, 66, 51, 255});
+        DrawText("1 Hut | 2 Gatherer Hut | LMB place | RMB remove | R reset", 28, 58, 18, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 84, 18, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Food: %d   Wood: %d   Stone: %d", food, wood, stone), 28, 110, 20, (Color){82, 66, 51, 255});
         int villagerCount = 0;
@@ -360,7 +556,9 @@ int main(void) {
             }
         }
 
-        DrawText(TextFormat("Huts: %d   Population cap: %d   Villagers: %d   Ticks: %d", hutCount, population, villagerCount, tickCount), 28, 136, 20, (Color){82, 66, 51, 255});
+        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : "Gatherer Hut";
+        int workingGatherers = CountWorkersAtGatherers(villagers);
+        DrawText(TextFormat("Huts: %d   Gatherers: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, workingGatherers, population, villagerCount, modeName), 28, 136, 16, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
