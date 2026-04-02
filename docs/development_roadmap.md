@@ -42,6 +42,7 @@ This file tracks what has already been completed and what we plan to do next.
 - Some villagers can now be assigned to gatherer huts and perform work cycles.
 - The UI shows resources, population, storage, and build mode.
 - **NEW:** Starvation warning appears when food cannot sustain the population.
+- **NEW:** Stability meter tracks settlement morale (green/yellow/red) based on food, housing, and employment.
 
 ## Next Phase Plan
 
@@ -54,7 +55,7 @@ This file tracks what has already been completed and what we plan to do next.
 - [x] Add a campfire or town center
 - [x] Add a real food consumption system
 - [x] Add a starvation or low-food warning
-- [ ] Add a happiness or stability meter
+- [x] Add a happiness or stability meter
 - [ ] Add a simple win/advance condition for the Stone Age
 
 ### Phase 3 - Better Building Flow

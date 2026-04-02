@@ -334,6 +334,7 @@ int main(void) {
     char statusMessage[96] = "Place huts to grow your settlement.";
     float statusTimer = 0.0f;
     bool isStarving = false;
+    float stability = 50.0f;
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
 
@@ -500,6 +501,49 @@ int main(void) {
                 isStarving = false;
             }
 
+            // Calculate settlement stability (happiness)
+            float targetStability = 50.0f;
+            
+            // Food satisfaction: happy if we have at least 2 food per villager
+            if (villagerCount > 0) {
+                float foodPerVillager = (float)food / villagerCount;
+                if (foodPerVillager >= 2.0f) {
+                    targetStability += 20.0f;
+                } else if (foodPerVillager >= 1.0f) {
+                    targetStability += 10.0f;
+                } else if (foodPerVillager > 0.0f) {
+                    targetStability -= 15.0f;
+                } else {
+                    targetStability -= 30.0f;
+                }
+            }
+            
+            // Housing efficiency: happy if not overcrowded
+            if (hutCount > 0) {
+                float crowding = (float)villagerCount / population;
+                if (crowding < 0.8f) {
+                    targetStability += 15.0f;
+                } else if (crowding >= 1.0f) {
+                    targetStability -= 10.0f;
+                }
+            }
+            
+            // Employment: happy if a reasonable % of villagers are working
+            if (villagerCount > 0) {
+                float employment = (float)workingGatherers / villagerCount;
+                if (employment > 0.3f) {
+                    targetStability += 10.0f;
+                }
+            }
+            
+            // Clamp to 0-100 and smooth transitions
+            if (targetStability > 100.0f) targetStability = 100.0f;
+            if (targetStability < 0.0f) targetStability = 0.0f;
+            
+            // Gradually move toward target (smooth transitions)
+            float stabilityChange = (targetStability - stability) * 0.15f;
+            stability += stabilityChange;
+
             if (food > 0 && villagerCount < population) {
                 int hutIndex = FindAvailableHut(huts, villagers);
                 if (hutIndex >= 0) {
@@ -602,12 +646,26 @@ int main(void) {
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
         }
 
-        DrawRectangle(16, 16, 520, 156, (Color){255, 251, 242, 220});
-        DrawRectangleLines(16, 16, 520, 156, (Color){125, 98, 72, 255});
+        DrawRectangle(16, 16, 520, 180, (Color){255, 251, 242, 220});
+        DrawRectangleLines(16, 16, 520, 180, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
         DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 84, 18, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d", food, storageCap, wood, storageCap, stone, storageCap), 28, 110, 16, (Color){82, 66, 51, 255});
+        
+        // Draw stability meter
+        float stabilityBarWidth = 200.0f;
+        float stabilityBarFill = (stability / 100.0f) * stabilityBarWidth;
+        DrawRectangle(28, 130, (int)stabilityBarWidth, 12, (Color){200, 200, 200, 255});
+        if (stability > 66.0f) {
+            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){100, 180, 100, 255});
+        } else if (stability > 33.0f) {
+            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){200, 180, 80, 255});
+        } else {
+            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){200, 100, 80, 255});
+        }
+        DrawRectangleLines(28, 130, (int)stabilityBarWidth, 12, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Stability: %.0f%%", stability), 235, 128, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
             if (villagers[i].active) {
@@ -634,6 +692,8 @@ int main(void) {
             DrawRectangleLines(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){140, 80, 30, 255});
             DrawText(TextFormat("CRITICAL: Low on food (%d villagers, %d food)! Increase production to survive.", villagerCount, food), 32, SCREEN_HEIGHT - 40, 16, (Color){255, 255, 200, 255});
         }
+
+        EndDrawing();
     }
 
     CloseWindow();
