@@ -37,6 +37,11 @@ typedef enum {
 } BuildMode;
 
 typedef enum {
+    AGE_STONE = 0,
+    AGE_BRONZE = 1
+} Age;
+
+typedef enum {
     PLACE_OK = 0,
     PLACE_BLOCKED_BUILDING = 1,
     PLACE_BLOCKED_VILLAGER = 2,
@@ -407,6 +412,8 @@ int main(void) {
     bool isStarving = false;
     float stability = 50.0f;
     bool canAdvance = false;
+    bool showAgeUpScreen = false;
+    Age currentAge = AGE_STONE;
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
 
@@ -414,32 +421,32 @@ int main(void) {
         float dt = GetFrameTime();
 
         float panSpeed = 500.0f * dt / zoom;
-        if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) camOffset.x += panSpeed;
-        if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) camOffset.x -= panSpeed;
-        if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) camOffset.y += panSpeed;
-        if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) camOffset.y -= panSpeed;
+        if (!showAgeUpScreen && (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))) camOffset.x += panSpeed;
+        if (!showAgeUpScreen && (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))) camOffset.x -= panSpeed;
+        if (!showAgeUpScreen && (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))) camOffset.y += panSpeed;
+        if (!showAgeUpScreen && (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))) camOffset.y -= panSpeed;
 
-        if (IsKeyDown(KEY_E)) zoom += 1.2f * dt;
-        if (IsKeyDown(KEY_Q)) zoom -= 1.2f * dt;
+        if (!showAgeUpScreen && IsKeyDown(KEY_E)) zoom += 1.2f * dt;
+        if (!showAgeUpScreen && IsKeyDown(KEY_Q)) zoom -= 1.2f * dt;
         if (zoom < 0.35f) zoom = 0.35f;
         if (zoom > 2.5f) zoom = 2.5f;
 
-        if (IsKeyPressed(KEY_ONE)) {
+        if (!showAgeUpScreen && IsKeyPressed(KEY_ONE)) {
             buildMode = BUILD_HUT;
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
             statusTimer = 1.5f;
         }
-        if (IsKeyPressed(KEY_TWO)) {
+        if (!showAgeUpScreen && IsKeyPressed(KEY_TWO)) {
             buildMode = BUILD_GATHERER;
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
             statusTimer = 1.5f;
         }
-        if (IsKeyPressed(KEY_THREE)) {
+        if (!showAgeUpScreen && IsKeyPressed(KEY_THREE)) {
             buildMode = BUILD_CAMPFIRE;
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
             statusTimer = 1.5f;
         }
-        if (IsKeyPressed(KEY_FOUR)) {
+        if (!showAgeUpScreen && IsKeyPressed(KEY_FOUR)) {
             buildMode = BUILD_ROAD;
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
             statusTimer = 1.5f;
@@ -458,6 +465,7 @@ int main(void) {
         Rectangle gathererButton = {148.0f, 150.0f, 130.0f, 28.0f};
         Rectangle campfireButton = {286.0f, 150.0f, 112.0f, 28.0f};
         Rectangle roadButton = {406.0f, 150.0f, 102.0f, 28.0f};
+        Rectangle ageContinueButton = {SCREEN_WIDTH * 0.5f - 90.0f, SCREEN_HEIGHT * 0.5f + 66.0f, 180.0f, 40.0f};
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
         bool clickedBuildMenu = false;
@@ -529,7 +537,7 @@ int main(void) {
             menuTipBody = "Cost: 1 wood | Path tile for city planning";
         }
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (CheckCollisionPointRec(mouse, hutButton)) {
                 buildMode = BUILD_HUT;
                 snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
@@ -553,7 +561,7 @@ int main(void) {
             }
         }
 
-        if (!clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!showAgeUpScreen && !clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, villagers);
@@ -613,7 +621,7 @@ int main(void) {
                 statusTimer = 1.7f;
             }
         }
-        if (inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             if (huts[gx][gy]) {
@@ -635,16 +643,27 @@ int main(void) {
             }
         }
 
-        if (canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!showAgeUpScreen && canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Rectangle advanceBtn = {SCREEN_WIDTH - 280, SCREEN_HEIGHT - 80, 260, 60};
             if (CheckCollisionPointRec(mouse, advanceBtn)) {
-                snprintf(statusMessage, sizeof(statusMessage), "Advanced to Bronze Age! (Future expansion coming)");
-                statusTimer = 3.0f;
+                currentAge = AGE_BRONZE;
                 canAdvance = false;
+                showAgeUpScreen = true;
             }
         }
 
-        if (IsKeyPressed(KEY_R)) {
+        if (showAgeUpScreen && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) {
+            showAgeUpScreen = false;
+            snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            statusTimer = 2.4f;
+        }
+        if (showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, ageContinueButton)) {
+            showAgeUpScreen = false;
+            snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            statusTimer = 2.4f;
+        }
+
+        if (!showAgeUpScreen && IsKeyPressed(KEY_R)) {
             for (int y = 0; y < MAP_H; y++) {
                 for (int x = 0; x < MAP_W; x++) {
                     huts[x][y] = false;
@@ -661,6 +680,9 @@ int main(void) {
             stone = 10;
             tickCount = 0;
             tickAccumulator = 0.0f;
+            currentAge = AGE_STONE;
+            canAdvance = false;
+            showAgeUpScreen = false;
         }
 
         int hutCount = CountHuts(huts);
@@ -670,10 +692,14 @@ int main(void) {
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
-        UpdateVillagers(villagers, dt);
+        if (!showAgeUpScreen) {
+            UpdateVillagers(villagers, dt);
+        }
 
-        tickAccumulator += dt;
-        while (tickAccumulator >= 1.0f) {
+        if (!showAgeUpScreen) {
+            tickAccumulator += dt;
+        }
+        while (!showAgeUpScreen && tickAccumulator >= 1.0f) {
             tickAccumulator -= 1.0f;
             tickCount++;
 
@@ -755,7 +781,7 @@ int main(void) {
 
             // Check if we can advance to Bronze Age
             int foodPerSecond = 2 + hutCount + (workingGatherers * 4) + campfireCount;
-            canAdvance = (villagerCount >= 15 && foodPerSecond >= 10);
+            canAdvance = (currentAge == AGE_STONE && villagerCount >= 15 && foodPerSecond >= 10);
 
             if (food > 0 && villagerCount < population) {
                 int hutIndex = FindAvailableHut(huts, villagers);
@@ -949,6 +975,8 @@ int main(void) {
         }
 
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 194, 14, (Color){82, 66, 51, 255});
+        const char *ageName = (currentAge == AGE_STONE) ? "Stone Age" : "Bronze Age";
+        DrawText(TextFormat("Age: %s", ageName), 392, 116, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
             if (villagers[i].active) {
@@ -998,6 +1026,22 @@ int main(void) {
             DrawRectangleLinesEx(advanceBtn, 2.0f, (Color){60, 120, 60, 255});
             DrawText("ADVANCE TO BRONZE AGE", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 65, 18, (Color){255, 255, 255, 255});
             DrawText("Click to progress", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 38, 14, (Color){200, 255, 200, 255});
+        }
+
+        if (showAgeUpScreen) {
+            DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (Color){24, 18, 14, 170});
+            Rectangle panel = {SCREEN_WIDTH * 0.5f - 280.0f, SCREEN_HEIGHT * 0.5f - 150.0f, 560.0f, 300.0f};
+            DrawRectangleRounded(panel, 0.06f, 10, (Color){255, 248, 236, 250});
+            DrawRectangleRoundedLines(panel, 0.06f, 10, (Color){125, 98, 72, 255});
+            DrawText("Age Up Complete", (int)panel.x + 186, (int)panel.y + 26, 34, (Color){67, 49, 35, 255});
+            DrawText("Welcome to the Bronze Age", (int)panel.x + 156, (int)panel.y + 76, 24, (Color){104, 78, 54, 255});
+            DrawText("Your settlement can now grow into more advanced systems.", (int)panel.x + 56, (int)panel.y + 126, 18, (Color){82, 66, 51, 255});
+            DrawText("Next unlocks: metal, mines, and deeper progression.", (int)panel.x + 64, (int)panel.y + 154, 18, (Color){82, 66, 51, 255});
+
+            DrawRectangleRounded(ageContinueButton, 0.2f, 8, (Color){120, 180, 120, 255});
+            DrawRectangleLinesEx(ageContinueButton, 2.0f, (Color){60, 120, 60, 255});
+            DrawText("Continue", (int)ageContinueButton.x + 47, (int)ageContinueButton.y + 10, 22, (Color){255, 255, 255, 255});
+            DrawText("(Enter/Space also works)", (int)panel.x + 170, (int)panel.y + 250, 15, (Color){98, 82, 66, 255});
         }
 
         EndDrawing();

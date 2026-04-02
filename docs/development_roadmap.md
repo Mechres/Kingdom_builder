@@ -49,6 +49,7 @@ This file tracks what has already been completed and what we plan to do next.
 - **NEW:** Road build mode added (hotkey 4 + menu button) with place/remove and preview support.
 - **NEW:** Bronze Age advance button click handling fixed so it works during normal play.
 - **NEW:** Tooltips added for build menu buttons (cost/output) and hovered map tiles (building info/placement feedback).
+- **NEW:** First age-up modal screen added; game pauses on Bronze Age transition until confirmed.
 
 ## Next Phase Plan
 
@@ -74,7 +75,7 @@ This file tracks what has already been completed and what we plan to do next.
 
 ### Phase 4 - Progression Systems
 
-- [ ] Add the first age-up screen
+- [x] Add the first age-up screen
 - [ ] Add Bronze/Iron Age unlocks
 - [ ] Add a new resource such as metal
 - [ ] Add a new production building such as a mine or workshop
