@@ -335,6 +335,7 @@ int main(void) {
     float statusTimer = 0.0f;
     bool isStarving = false;
     float stability = 50.0f;
+    bool canAdvance = false;
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
 
@@ -377,9 +378,32 @@ int main(void) {
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
+        Rectangle hutButton = {28.0f, 150.0f, 140.0f, 28.0f};
+        Rectangle gathererButton = {178.0f, 150.0f, 170.0f, 28.0f};
+        Rectangle campfireButton = {358.0f, 150.0f, 150.0f, 28.0f};
+        bool clickedBuildMenu = false;
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (CheckCollisionPointRec(mouse, hutButton)) {
+                buildMode = BUILD_HUT;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
+                statusTimer = 1.5f;
+                clickedBuildMenu = true;
+            } else if (CheckCollisionPointRec(mouse, gathererButton)) {
+                buildMode = BUILD_GATHERER;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
+                statusTimer = 1.5f;
+                clickedBuildMenu = true;
+            } else if (CheckCollisionPointRec(mouse, campfireButton)) {
+                buildMode = BUILD_CAMPFIRE;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
+                statusTimer = 1.5f;
+                clickedBuildMenu = true;
+            }
+        }
 
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
-        if (inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             if (!huts[gx][gy] && !gatherers[gx][gy] && !campfires[gx][gy]) {
@@ -453,6 +477,16 @@ int main(void) {
             stone = 10;
             tickCount = 0;
             tickAccumulator = 0.0f;
+        
+                // Check for advance button click
+                if (canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                    Rectangle advanceBtn = {SCREEN_WIDTH - 280, SCREEN_HEIGHT - 80, 260, 60};
+                    if (CheckCollisionPointRec(mouse, advanceBtn)) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Advanced to Bronze Age! (Future expansion coming)");
+                        statusTimer = 3.0f;
+                        canAdvance = false;
+                    }
+                }
         }
 
         int hutCount = CountHuts(huts);
@@ -543,6 +577,10 @@ int main(void) {
             // Gradually move toward target (smooth transitions)
             float stabilityChange = (targetStability - stability) * 0.15f;
             stability += stabilityChange;
+
+            // Check if we can advance to Bronze Age
+            int foodPerSecond = 2 + hutCount + (workingGatherers * 4) + campfireCount;
+            canAdvance = (villagerCount >= 15 && foodPerSecond >= 10);
 
             if (food > 0 && villagerCount < population) {
                 int hutIndex = FindAvailableHut(huts, villagers);
@@ -646,26 +684,40 @@ int main(void) {
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
         }
 
-        DrawRectangle(16, 16, 520, 180, (Color){255, 251, 242, 220});
-        DrawRectangleLines(16, 16, 520, 180, (Color){125, 98, 72, 255});
+        DrawRectangle(16, 16, 520, 232, (Color){255, 251, 242, 220});
+        DrawRectangleLines(16, 16, 520, 232, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
         DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 84, 18, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d", food, storageCap, wood, storageCap, stone, storageCap), 28, 110, 16, (Color){82, 66, 51, 255});
-        
-        // Draw stability meter
-        float stabilityBarWidth = 200.0f;
+        DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d", food, storageCap, wood, storageCap, stone, storageCap), 28, 88, 16, (Color){82, 66, 51, 255});
+
+        float stabilityBarWidth = 220.0f;
         float stabilityBarFill = (stability / 100.0f) * stabilityBarWidth;
-        DrawRectangle(28, 130, (int)stabilityBarWidth, 12, (Color){200, 200, 200, 255});
+        DrawRectangle(28, 118, (int)stabilityBarWidth, 12, (Color){200, 200, 200, 255});
         if (stability > 66.0f) {
-            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){100, 180, 100, 255});
+            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){100, 180, 100, 255});
         } else if (stability > 33.0f) {
-            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){200, 180, 80, 255});
+            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){200, 180, 80, 255});
         } else {
-            DrawRectangle(28, 130, (int)stabilityBarFill, 12, (Color){200, 100, 80, 255});
+            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){200, 100, 80, 255});
         }
-        DrawRectangleLines(28, 130, (int)stabilityBarWidth, 12, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Stability: %.0f%%", stability), 235, 128, 14, (Color){82, 66, 51, 255});
+        DrawRectangleLines(28, 118, (int)stabilityBarWidth, 12, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Stability: %.0f%%", stability), 258, 116, 14, (Color){82, 66, 51, 255});
+
+        Color hutButtonFill = (buildMode == BUILD_HUT) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
+        Color gathererButtonFill = (buildMode == BUILD_GATHERER) ? (Color){91, 140, 83, 255} : (Color){220, 206, 184, 255};
+        Color campfireButtonFill = (buildMode == BUILD_CAMPFIRE) ? (Color){194, 97, 53, 255} : (Color){220, 206, 184, 255};
+
+        DrawRectangleRounded(hutButton, 0.2f, 6, hutButtonFill);
+        DrawRectangleRounded(gathererButton, 0.2f, 6, gathererButtonFill);
+        DrawRectangleRounded(campfireButton, 0.2f, 6, campfireButtonFill);
+        DrawRectangleRoundedLines(hutButton, 0.2f, 6, (Color){96, 61, 33, 255});
+        DrawRectangleRoundedLines(gathererButton, 0.2f, 6, (Color){56, 88, 52, 255});
+        DrawRectangleRoundedLines(campfireButton, 0.2f, 6, (Color){98, 47, 26, 255});
+        DrawText("1 Hut", 74, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("2 Gatherer", 206, 155, 18, (Color){67, 49, 35, 255});
+        DrawText("3 Campfire", 394, 155, 18, (Color){67, 49, 35, 255});
+
+        DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 194, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
             if (villagers[i].active) {
@@ -675,7 +727,7 @@ int main(void) {
 
         const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : "Campfire");
         int workingGatherers = CountWorkersAtGatherers(villagers);
-        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, workingGatherers, population, villagerCount, modeName), 28, 136, 15, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, workingGatherers, population, villagerCount, modeName), 28, 214, 15, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
@@ -691,6 +743,14 @@ int main(void) {
             DrawRectangle(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){200, 120, 50, 220});
             DrawRectangleLines(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){140, 80, 30, 255});
             DrawText(TextFormat("CRITICAL: Low on food (%d villagers, %d food)! Increase production to survive.", villagerCount, food), 32, SCREEN_HEIGHT - 40, 16, (Color){255, 255, 200, 255});
+        }
+
+        if (canAdvance) {
+            Rectangle advanceBtn = {SCREEN_WIDTH - 280.0f, SCREEN_HEIGHT - 80.0f, 260.0f, 60.0f};
+            DrawRectangleRounded(advanceBtn, 0.1f, 8, (Color){120, 180, 120, 255});
+            DrawRectangleLinesEx(advanceBtn, 2.0f, (Color){60, 120, 60, 255});
+            DrawText("ADVANCE TO BRONZE AGE", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 65, 18, (Color){255, 255, 255, 255});
+            DrawText("Click to progress", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 38, 14, (Color){200, 255, 200, 255});
         }
 
         EndDrawing();
