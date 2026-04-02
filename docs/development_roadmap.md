@@ -34,24 +34,26 @@ This file tracks what has already been completed and what we plan to do next.
 
 - The game runs from `scripts/dev-run.ps1`.
 - The map is grid-based and rendered in an isometric style.
-- The player can place huts and gatherer huts.
-- Huts cost wood and stone.
+- The player can place huts, gatherer huts, and campfires.
+- Huts and special buildings cost wood and stone.
 - Gatherer huts generate food over time.
+- Campfires provide a central settlement structure and storage capacity.
 - Villagers exist as a simple population layer.
 - Some villagers can now be assigned to gatherer huts and perform work cycles.
-- The UI shows resources, population, and build mode.
+- The UI shows resources, population, storage, and build mode.
+- **NEW:** Starvation warning appears when food cannot sustain the population.
 
 ## Next Phase Plan
 
 ### Phase 1 - Make Villagers Useful
 
-- [ ] Add a basic storage system for delivered resources
+- [x] Add a basic storage system for delivered resources
 
 ### Phase 2 - Stone Age Economy
 
-- [ ] Add a campfire or town center
-- [ ] Add a real food consumption system
-- [ ] Add a starvation or low-food warning
+- [x] Add a campfire or town center
+- [x] Add a real food consumption system
+- [x] Add a starvation or low-food warning
 - [ ] Add a happiness or stability meter
 - [ ] Add a simple win/advance condition for the Stone Age
 

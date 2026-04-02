@@ -16,6 +16,8 @@
 #define HUT_STONE_COST 2
 #define GATHERER_WOOD_COST 3
 #define GATHERER_STONE_COST 1
+#define CAMPFIRE_WOOD_COST 6
+#define CAMPFIRE_STONE_COST 3
 #define MAX_VILLAGERS 64
 
 typedef enum {
@@ -28,7 +30,8 @@ typedef enum {
 
 typedef enum {
     BUILD_HUT = 0,
-    BUILD_GATHERER = 1
+    BUILD_GATHERER = 1,
+    BUILD_CAMPFIRE = 2
 } BuildMode;
 
 typedef struct {
@@ -62,6 +65,16 @@ static int CountGatherers(bool gatherers[MAP_W][MAP_H]) {
     for (int y = 0; y < MAP_H; y++) {
         for (int x = 0; x < MAP_W; x++) {
             if (gatherers[x][y]) count++;
+        }
+    }
+    return count;
+}
+
+static int CountCampfires(bool campfires[MAP_W][MAP_H]) {
+    int count = 0;
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (campfires[x][y]) count++;
         }
     }
     return count;
@@ -305,6 +318,7 @@ int main(void) {
 
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
+    bool campfires[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -319,6 +333,7 @@ int main(void) {
     float tickAccumulator = 0.0f;
     char statusMessage[96] = "Place huts to grow your settlement.";
     float statusTimer = 0.0f;
+    bool isStarving = false;
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
 
@@ -346,6 +361,11 @@ int main(void) {
             snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
             statusTimer = 1.5f;
         }
+        if (IsKeyPressed(KEY_THREE)) {
+            buildMode = BUILD_CAMPFIRE;
+            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
+            statusTimer = 1.5f;
+        }
 
         if (statusTimer > 0.0f) {
             statusTimer -= dt;
@@ -361,7 +381,7 @@ int main(void) {
         if (inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            if (!huts[gx][gy] && !gatherers[gx][gy]) {
+            if (!huts[gx][gy] && !gatherers[gx][gy] && !campfires[gx][gy]) {
                 if (buildMode == BUILD_HUT) {
                     if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
                         huts[gx][gy] = true;
@@ -373,7 +393,7 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a hut", HUT_WOOD_COST, HUT_STONE_COST);
                         statusTimer = 2.0f;
                     }
-                } else {
+                } else if (buildMode == BUILD_GATHERER) {
                     if (wood >= GATHERER_WOOD_COST && stone >= GATHERER_STONE_COST) {
                         gatherers[gx][gy] = true;
                         wood -= GATHERER_WOOD_COST;
@@ -382,6 +402,17 @@ int main(void) {
                         statusTimer = 2.0f;
                     } else {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a gatherer hut", GATHERER_WOOD_COST, GATHERER_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
+                } else {
+                    if (wood >= CAMPFIRE_WOOD_COST && stone >= CAMPFIRE_STONE_COST) {
+                        campfires[gx][gy] = true;
+                        wood -= CAMPFIRE_WOOD_COST;
+                        stone -= CAMPFIRE_STONE_COST;
+                        snprintf(statusMessage, sizeof(statusMessage), "Built campfire: -%d wood, -%d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a campfire", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                         statusTimer = 2.0f;
                     }
                 }
@@ -398,6 +429,10 @@ int main(void) {
                 gatherers[gx][gy] = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Removed gatherer hut");
                 statusTimer = 2.0f;
+            } else if (campfires[gx][gy]) {
+                campfires[gx][gy] = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Removed campfire");
+                statusTimer = 2.0f;
             }
         }
 
@@ -406,6 +441,7 @@ int main(void) {
                 for (int x = 0; x < MAP_W; x++) {
                     huts[x][y] = false;
                     gatherers[x][y] = false;
+                    campfires[x][y] = false;
                 }
             }
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -420,7 +456,9 @@ int main(void) {
 
         int hutCount = CountHuts(huts);
         int gathererCount = CountGatherers(gatherers);
+        int campfireCount = CountCampfires(campfires);
         int population = hutCount * 2;
+        int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
         UpdateVillagers(villagers, dt);
 
@@ -438,16 +476,28 @@ int main(void) {
             stone += 1 + hutCount / 3;
 
             food += workingGatherers * 4;
+            food += campfireCount;
 
             int upkeep = hutCount;
             food -= upkeep;
             if (food < 0) food = 0;
+
+            if (food > storageCap) food = storageCap;
+            if (wood > storageCap) wood = storageCap;
+            if (stone > storageCap) stone = storageCap;
 
             int villagerCount = 0;
             for (int i = 0; i < MAX_VILLAGERS; i++) {
                 if (villagers[i].active) {
                     villagerCount++;
                 }
+            }
+
+            // Check for starvation: if food is less than population, we can't fully feed everyone
+            if (villagerCount > 0 && food < villagerCount) {
+                isStarving = true;
+            } else {
+                isStarving = false;
             }
 
             if (food > 0 && villagerCount < population) {
@@ -492,6 +542,10 @@ int main(void) {
                     fill = (Color){187, 214, 157, 255};
                 }
 
+                if (campfires[x][y]) {
+                    fill = (Color){221, 176, 120, 255};
+                }
+
                 DrawIsoTile(p.x, p.y, tw, th, fill, border);
 
                 if (huts[x][y]) {
@@ -516,6 +570,11 @@ int main(void) {
                     };
                     DrawRectangleRounded(hut, 0.2f, 4, (Color){91, 140, 83, 255});
                     DrawRectangleLinesEx(hut, 2.0f, (Color){56, 88, 52, 255});
+                } else if (campfires[x][y]) {
+                    Vector2 fireCenter = {p.x, p.y - th * 0.15f};
+                    DrawCircleV(fireCenter, tw * 0.14f, (Color){194, 97, 53, 255});
+                    DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.14f, (Color){98, 47, 26, 255});
+                    DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.06f, (Color){255, 214, 120, 255});
                 }
             }
         }
@@ -546,9 +605,9 @@ int main(void) {
         DrawRectangle(16, 16, 520, 156, (Color){255, 251, 242, 220});
         DrawRectangleLines(16, 16, 520, 156, (Color){125, 98, 72, 255});
         DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-        DrawText("1 Hut | 2 Gatherer Hut | LMB place | RMB remove | R reset", 28, 58, 18, (Color){82, 66, 51, 255});
+        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
         DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 84, 18, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Food: %d   Wood: %d   Stone: %d", food, wood, stone), 28, 110, 20, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d", food, storageCap, wood, storageCap, stone, storageCap), 28, 110, 16, (Color){82, 66, 51, 255});
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
             if (villagers[i].active) {
@@ -556,15 +615,25 @@ int main(void) {
             }
         }
 
-        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : "Gatherer Hut";
+        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : "Campfire");
         int workingGatherers = CountWorkersAtGatherers(villagers);
-        DrawText(TextFormat("Huts: %d   Gatherers: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, workingGatherers, population, villagerCount, modeName), 28, 136, 16, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Working: %d   Population cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, workingGatherers, population, villagerCount, modeName), 28, 136, 15, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
         }
 
-        EndDrawing();
+        // Draw starvation warning if food is critically low
+        if (isStarving && food == 0) {
+            DrawRectangle(16, SCREEN_HEIGHT - 72, SCREEN_WIDTH - 32, 56, (Color){200, 50, 50, 220});
+            DrawRectangleLines(16, SCREEN_HEIGHT - 72, SCREEN_WIDTH - 32, 56, (Color){140, 30, 30, 255});
+            DrawText("WARNING: NO FOOD!", 32, SCREEN_HEIGHT - 56, 24, (Color){255, 255, 255, 255});
+            DrawText("Your villagers are starving! Build gatherer huts to produce food.", 32, SCREEN_HEIGHT - 28, 16, (Color){255, 240, 240, 255});
+        } else if (isStarving) {
+            DrawRectangle(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){200, 120, 50, 220});
+            DrawRectangleLines(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){140, 80, 30, 255});
+            DrawText(TextFormat("CRITICAL: Low on food (%d villagers, %d food)! Increase production to survive.", villagerCount, food), 32, SCREEN_HEIGHT - 40, 16, (Color){255, 255, 200, 255});
+        }
     }
 
     CloseWindow();
