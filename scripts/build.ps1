@@ -1,0 +1,120 @@
+param(
+    [string]$VcpkgRoot = "C:\vcpkg",
+    [string]$Triplet,
+    [ValidateSet("Release", "Debug")]
+    [string]$Config = "Release",
+    [switch]$InstallMissing
+)
+
+$ErrorActionPreference = "Stop"
+
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$srcFile = Join-Path $projectRoot "src\main.c"
+$buildDir = Join-Path $projectRoot "build"
+$outFile = Join-Path $buildDir "kingdom_builder.exe"
+$vcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
+
+if (-not (Test-Path $srcFile)) {
+    Write-Error "Source file not found: $srcFile"
+}
+
+if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+    Write-Error "gcc not found on PATH. Install MinGW and ensure gcc is on PATH."
+}
+
+if (-not (Test-Path $vcpkgExe)) {
+    Write-Error "vcpkg.exe not found at: $vcpkgExe"
+}
+
+$candidateTriplets = @()
+if ($Triplet) {
+    $candidateTriplets += $Triplet
+} else {
+    $candidateTriplets += @(
+        "x64-mingw-dynamic",
+        "x64-mingw-static",
+        "x86-mingw-dynamic",
+        "x86-mingw-static",
+        "x64-windows"
+    )
+}
+
+function Find-RaylibInTriplet {
+    param(
+        [string]$Root,
+        [string]$T,
+        [string]$BuildConfig
+    )
+
+    $tripletRoot = Join-Path $Root "installed\$T"
+    $includeDir = Join-Path $tripletRoot "include"
+    $libDir = Join-Path $tripletRoot "lib"
+    if ($BuildConfig -eq "Debug") {
+        $libDir = Join-Path $tripletRoot "debug\lib"
+    }
+
+    $header = Join-Path $includeDir "raylib.h"
+    $raylibA = Join-Path $libDir "libraylib.a"
+    $raylibDllA = Join-Path $libDir "libraylib.dll.a"
+    $raylibLib = Join-Path $libDir "raylib.lib"
+
+    if ((Test-Path $header) -and ((Test-Path $raylibA) -or (Test-Path $raylibDllA) -or (Test-Path $raylibLib))) {
+        return @{
+            Triplet = $T
+            IncludeDir = $includeDir
+            LibDir = $libDir
+        }
+    }
+
+    return $null
+}
+
+$selection = $null
+foreach ($t in $candidateTriplets) {
+    $found = Find-RaylibInTriplet -Root $VcpkgRoot -T $t -BuildConfig $Config
+    if ($found) {
+        $selection = $found
+        break
+    }
+}
+
+if (-not $selection -and $InstallMissing) {
+    $installTriplet = if ($Triplet) { $Triplet } else { "x64-mingw-dynamic" }
+    Write-Host "raylib not found. Installing with vcpkg for $installTriplet ..."
+    & $vcpkgExe install "raylib:$installTriplet"
+
+    $selection = Find-RaylibInTriplet -Root $VcpkgRoot -T $installTriplet -BuildConfig $Config
+}
+
+if (-not $selection) {
+    Write-Host "Could not find raylib in vcpkg installed triplets under $VcpkgRoot\installed."
+    Write-Host "Try installing with one of these commands:"
+    Write-Host "  C:\vcpkg\vcpkg.exe install raylib:x64-mingw-dynamic"
+    Write-Host "  C:\vcpkg\vcpkg.exe install raylib:x64-mingw-static"
+    Write-Host "Then run this script again."
+    exit 1
+}
+
+New-Item -Path $buildDir -ItemType Directory -Force | Out-Null
+
+Write-Host "Using triplet: $($selection.Triplet)"
+Write-Host "Compiling: $srcFile"
+
+$gccArgs = @(
+    $srcFile,
+    "-o", $outFile,
+    "-I$($selection.IncludeDir)",
+    "-L$($selection.LibDir)",
+    "-lraylib",
+    "-lopengl32",
+    "-lgdi32",
+    "-lwinmm"
+)
+
+& gcc @gccArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Build failed."
+}
+
+Write-Host "Build succeeded: $outFile"
+Write-Host "Run with: $outFile"
