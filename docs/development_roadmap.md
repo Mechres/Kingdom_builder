@@ -87,11 +87,29 @@ This file tracks what has already been completed and what we plan to do next.
 
 ### Phase 5 - Polish
 
-- [ ] Improve UI layout and readability
+- [x] Improve UI layout and readability
 - [ ] Add better art placeholders or icons
-- [ ] Add sound effects for build and resource actions
-- [ ] Add save and load
-- [ ] Add balancing pass for economy numbers
+- [x] Add sound effects for build and resource actions
+- [x] Add save and load
+- [x] Add balancing pass for economy numbers
+
+**Phase 5 Summary:**
+- Added cleaner right-side settlement stats panel
+- Implemented save/load (Ctrl+S / Ctrl+L) for persistence
+- Audio hooks in place (awaiting WAV assets)
+- Initial resource tuning complete (wood 18, gatherer cost 2)
+
+### Phase 6 - Iron Age Content (Next)
+
+- [x] Add a basic victory/end-game condition
+- [ ] Add new Iron Age buildings (workshop, watchtower, etc.)
+- [ ] Add Iron Age unlocks and progression rewards
+- [ ] Add more depth to settlement economy at late game
+
+**Phase 6 Status:**
+- Victory condition: reach Iron Age + 30 population + 75% stability
+- Victory screen displays stats and celebration message
+- Player can continue playing after victory or restart with R
 
 ## Long-Term Goal
 

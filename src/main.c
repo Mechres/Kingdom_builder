@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <string.h>
 
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
@@ -14,13 +15,15 @@
 
 #define HUT_WOOD_COST 4
 #define HUT_STONE_COST 2
-#define GATHERER_WOOD_COST 3
+#define GATHERER_WOOD_COST 2
 #define GATHERER_STONE_COST 1
 #define CAMPFIRE_WOOD_COST 6
 #define CAMPFIRE_STONE_COST 3
 #define ROAD_WOOD_COST 1
 #define MINE_WOOD_COST 4
 #define MINE_STONE_COST 4
+#define TAVERN_WOOD_COST 5
+#define TAVERN_STONE_COST 3
 #define MAX_VILLAGERS 64
 
 typedef enum {
@@ -36,7 +39,8 @@ typedef enum {
     BUILD_GATHERER = 1,
     BUILD_CAMPFIRE = 2,
     BUILD_ROAD = 3,
-    BUILD_MINE = 4
+    BUILD_MINE = 4,
+    BUILD_TAVERN = 5
 } BuildMode;
 
 typedef enum {
@@ -402,6 +406,93 @@ static void DrawIsoTile(float cx, float cy, float w, float h, Color fill, Color 
     DrawLineV(left, top, border);
 }
 
+// Sound effects using raylib audio (simplified version)
+// Note: Full audio synthesis will require WAV file loading or more advanced setup
+static void PlayBuildSound(void) {
+    // Placeholder for build sound - future: load from WAV file
+    // Would use: PlaySound(buildSound);
+}
+
+static void PlayRemoveSound(void) {
+    // Placeholder for remove sound - future: load from WAV file
+    // Would use: PlaySound(removeSound);
+}
+
+static void PlayAgeUpSound(void) {
+    // Placeholder for age-up fanfare sound - future: load from WAV file
+    // Would use: PlaySound(ageUpSound);
+}
+
+// Save/Load system
+const char *SAVE_FILE = "kingdom_builder_save.dat";
+
+typedef struct {
+    Age currentAge;
+    int food, wood, stone, metal;
+    float stability;
+    bool huts[MAP_W][MAP_H];
+    bool gatherers[MAP_W][MAP_H];
+    bool campfires[MAP_W][MAP_H];
+    bool roads[MAP_W][MAP_H];
+    bool mines[MAP_W][MAP_H];
+    Villager villagers[MAX_VILLAGERS];
+} GameSaveData;
+
+static bool SaveGame(Age age, int food, int wood, int stone, int metal, float stability,
+                     bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
+                     bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
+                     bool mines[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
+    FILE *file = fopen(SAVE_FILE, "wb");
+    if (!file) return false;
+
+    GameSaveData data = {0};
+    data.currentAge = age;
+    data.food = food;
+    data.wood = wood;
+    data.stone = stone;
+    data.metal = metal;
+    data.stability = stability;
+    memcpy(data.huts, huts, sizeof(data.huts));
+    memcpy(data.gatherers, gatherers, sizeof(data.gatherers));
+    memcpy(data.campfires, campfires, sizeof(data.campfires));
+    memcpy(data.roads, roads, sizeof(data.roads));
+    memcpy(data.mines, mines, sizeof(data.mines));
+    memcpy(data.villagers, villagers, sizeof(data.villagers));
+
+    fwrite(&data, sizeof(GameSaveData), 1, file);
+    fclose(file);
+    return true;
+}
+
+static bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *stability,
+                     bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
+                     bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
+                     bool mines[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
+    FILE *file = fopen(SAVE_FILE, "rb");
+    if (!file) return false;
+
+    GameSaveData data;
+    size_t read = fread(&data, sizeof(GameSaveData), 1, file);
+    fclose(file);
+
+    if (read != 1) return false;
+
+    *age = data.currentAge;
+    *food = data.food;
+    *wood = data.wood;
+    *stone = data.stone;
+    *metal = data.metal;
+    *stability = data.stability;
+    memcpy(huts, data.huts, sizeof(data.huts));
+    memcpy(gatherers, data.gatherers, sizeof(data.gatherers));
+    memcpy(campfires, data.campfires, sizeof(data.campfires));
+    memcpy(roads, data.roads, sizeof(data.roads));
+    memcpy(mines, data.mines, sizeof(data.mines));
+    memcpy(villagers, data.villagers, sizeof(data.villagers));
+
+    return true;
+}
+
 int main(void) {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Kingdom Builder - raylib starter");
     SetTargetFPS(60);
@@ -419,7 +510,7 @@ int main(void) {
     float zoom = 1.0f;
 
     int food = 20;
-    int wood = 15;
+    int wood = 18;
     int stone = 10;
     int metal = 0;
     int tickCount = 0;
@@ -430,6 +521,7 @@ int main(void) {
     float stability = 50.0f;
     bool canAdvance = false;
     bool showAgeUpScreen = false;
+    bool hasWon = false;
     Age currentAge = AGE_STONE;
     char ageUpTitle[64] = "Age Up Complete";
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
@@ -613,6 +705,7 @@ int main(void) {
                         huts[gx][gy] = true;
                         wood -= HUT_WOOD_COST;
                         stone -= HUT_STONE_COST;
+                        PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built hut: -%d wood, -%d stone", HUT_WOOD_COST, HUT_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -624,6 +717,7 @@ int main(void) {
                         gatherers[gx][gy] = true;
                         wood -= GATHERER_WOOD_COST;
                         stone -= GATHERER_STONE_COST;
+                        PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built gatherer hut: -%d wood, -%d stone", GATHERER_WOOD_COST, GATHERER_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -635,6 +729,7 @@ int main(void) {
                         campfires[gx][gy] = true;
                         wood -= CAMPFIRE_WOOD_COST;
                         stone -= CAMPFIRE_STONE_COST;
+                        PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built campfire: -%d wood, -%d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -645,6 +740,7 @@ int main(void) {
                     if (buildMode == BUILD_ROAD && wood >= ROAD_WOOD_COST) {
                         roads[gx][gy] = true;
                         wood -= ROAD_WOOD_COST;
+                        PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built road: -%d wood", ROAD_WOOD_COST);
                         statusTimer = 1.7f;
                     } else if (buildMode == BUILD_ROAD) {
@@ -657,6 +753,7 @@ int main(void) {
                         mines[gx][gy] = true;
                         wood -= MINE_WOOD_COST;
                         stone -= MINE_STONE_COST;
+                        PlayBuildSound();
                         snprintf(statusMessage, sizeof(statusMessage), "Built mine: -%d wood, -%d stone", MINE_WOOD_COST, MINE_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -680,22 +777,27 @@ int main(void) {
             int gy = (int)hovered.y;
             if (huts[gx][gy]) {
                 huts[gx][gy] = false;
+                PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed hut");
                 statusTimer = 2.0f;
             } else if (gatherers[gx][gy]) {
                 gatherers[gx][gy] = false;
+                PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed gatherer hut");
                 statusTimer = 2.0f;
             } else if (campfires[gx][gy]) {
                 campfires[gx][gy] = false;
+                PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed campfire");
                 statusTimer = 2.0f;
             } else if (roads[gx][gy]) {
                 roads[gx][gy] = false;
+                PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed road");
                 statusTimer = 1.7f;
             } else if (mines[gx][gy]) {
                 mines[gx][gy] = false;
+                PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed mine");
                 statusTimer = 1.7f;
             }
@@ -706,10 +808,12 @@ int main(void) {
             if (CheckCollisionPointRec(mouse, advanceBtn)) {
                 if (currentAge == AGE_STONE) {
                     currentAge = AGE_BRONZE;
+                    PlayAgeUpSound();
                     snprintf(ageUpTitle, sizeof(ageUpTitle), "Age Up Complete");
                     snprintf(ageUpSubtitle, sizeof(ageUpSubtitle), "Welcome to the Bronze Age");
                 } else if (currentAge == AGE_BRONZE) {
                     currentAge = AGE_IRON;
+                    PlayAgeUpSound();
                     snprintf(ageUpTitle, sizeof(ageUpTitle), "Age Up Complete");
                     snprintf(ageUpSubtitle, sizeof(ageUpSubtitle), "Welcome to the Iron Age");
                 }
@@ -743,7 +847,7 @@ int main(void) {
                 villagers[i] = (Villager){0};
             }
             food = 20;
-            wood = 15;
+            wood = 18;
             stone = 10;
             metal = 0;
             tickCount = 0;
@@ -751,6 +855,32 @@ int main(void) {
             currentAge = AGE_STONE;
             canAdvance = false;
             showAgeUpScreen = false;
+            snprintf(statusMessage, sizeof(statusMessage), "Game reset!");
+            statusTimer = 2.0f;
+        }
+
+        // Save game: Ctrl+S
+        if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S)) {
+            if (SaveGame(currentAge, food, wood, stone, metal, stability, huts, gatherers, campfires, roads, mines, villagers)) {
+                snprintf(statusMessage, sizeof(statusMessage), "Game saved successfully!");
+                statusTimer = 2.0f;
+            } else {
+                snprintf(statusMessage, sizeof(statusMessage), "Failed to save game");
+                statusTimer = 2.0f;
+            }
+        }
+
+        // Load game: Ctrl+L
+        if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_L)) {
+            if (LoadGame(&currentAge, &food, &wood, &stone, &metal, &stability, huts, gatherers, campfires, roads, mines, villagers)) {
+                snprintf(statusMessage, sizeof(statusMessage), "Game loaded successfully!");
+                statusTimer = 2.0f;
+                tickCount = 0;
+                tickAccumulator = 0.0f;
+            } else {
+                snprintf(statusMessage, sizeof(statusMessage), "No save file found");
+                statusTimer = 2.0f;
+            }
         }
 
         int hutCount = CountHuts(huts);
@@ -858,6 +988,13 @@ int main(void) {
                 canAdvance = (villagerCount >= 24 && metal >= 30 && stability >= 65.0f);
             } else {
                 canAdvance = false;
+            }
+
+            // Check victory condition: reached Iron Age with thriving settlement
+            if (!hasWon && currentAge == AGE_IRON && villagerCount >= 30 && stability >= 75.0f) {
+                hasWon = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Your settlement has flourished into a grand civilization!");
+                statusTimer = 5.0f;
             }
 
             if (food > 0 && villagerCount < population) {
@@ -1069,7 +1206,6 @@ int main(void) {
             DrawText(menuTipBody, 572, 86, 14, (Color){82, 66, 51, 255});
         }
 
-        DrawText(TextFormat("Hover: (%d, %d)", (int)hovered.x, (int)hovered.y), 28, 194, 14, (Color){82, 66, 51, 255});
         const char *ageName = (currentAge == AGE_STONE) ? "Stone Age" : ((currentAge == AGE_BRONZE) ? "Bronze Age" : "Iron Age");
         DrawText(TextFormat("Age: %s", ageName), 392, 116, 14, (Color){82, 66, 51, 255});
         int villagerCount = 0;
@@ -1081,7 +1217,23 @@ int main(void) {
 
         const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : ((buildMode == BUILD_CAMPFIRE) ? "Campfire" : ((buildMode == BUILD_ROAD) ? "Road" : "Mine")));
         int workingGatherers = CountWorkersAtGatherers(villagers);
-        DrawText(TextFormat("Huts: %d   Gatherers: %d   Campfires: %d   Roads: %d   Mines: %d   Working: %d   Pop cap: %d   Villagers: %d   Mode: %s", hutCount, gathererCount, campfireCount, roadCount, mineCount, workingGatherers, population, villagerCount, modeName), 28, 214, 15, (Color){82, 66, 51, 255});
+
+        // Draw right-side settlement stats panel for cleaner layout
+        int statsPanelX = SCREEN_WIDTH - 260;
+        int statsPanelY = 16;
+        int statsPanelW = 244;
+        int statsPanelH = 232;
+        DrawRectangle(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){255, 251, 242, 220});
+        DrawRectangleLines(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){125, 98, 72, 255});
+        DrawText("Settlement", statsPanelX + 12, statsPanelY + 12, 18, (Color){67, 49, 35, 255});
+        DrawText(TextFormat("Huts: %d", hutCount), statsPanelX + 12, statsPanelY + 42, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Gatherers: %d", gathererCount), statsPanelX + 12, statsPanelY + 62, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Campfires: %d", campfireCount), statsPanelX + 12, statsPanelY + 82, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Roads: %d", roadCount), statsPanelX + 12, statsPanelY + 102, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Mines: %d", mineCount), statsPanelX + 12, statsPanelY + 122, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Working: %d", workingGatherers), statsPanelX + 12, statsPanelY + 150, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Pop: %d/%d", villagerCount, population), statsPanelX + 12, statsPanelY + 170, 14, (Color){82, 66, 51, 255});
+        DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, statsPanelY + 198, 12, (Color){82, 66, 51, 255});
 
         if (statusMessage[0] != '\0') {
             DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
@@ -1142,6 +1294,17 @@ int main(void) {
             DrawRectangleLinesEx(ageContinueButton, 2.0f, (Color){60, 120, 60, 255});
             DrawText("Continue", (int)ageContinueButton.x + 47, (int)ageContinueButton.y + 10, 22, (Color){255, 255, 255, 255});
             DrawText("(Enter/Space also works)", (int)panel.x + 170, (int)panel.y + 250, 15, (Color){98, 82, 66, 255});
+        }
+
+        if (hasWon) {
+            DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (Color){20, 40, 20, 150});
+            Rectangle victoryPanel = {SCREEN_WIDTH * 0.5f - 300.0f, SCREEN_HEIGHT * 0.5f - 120.0f, 600.0f, 240.0f};
+            DrawRectangleRounded(victoryPanel, 0.08f, 10, (Color){255, 250, 200, 255});
+            DrawRectangleRoundedLines(victoryPanel, 0.08f, 10, (Color){200, 180, 0, 255});
+            DrawText("VICTORY ACHIEVED!", (int)victoryPanel.x + 100, (int)victoryPanel.y + 30, 40, (Color){200, 150, 0, 255});
+            DrawText("Your settlement has flourished into a grand civilization!", (int)victoryPanel.x + 40, (int)victoryPanel.y + 90, 20, (Color){100, 80, 0, 255});
+            DrawText(TextFormat("Population: %d  |  Stability: %.0f%%  |  Age: Iron", villagerCount, stability), (int)victoryPanel.x + 50, (int)victoryPanel.y + 130, 18, (Color){80, 60, 0, 255});
+            DrawText("Press R to start a new game, or continue building.", (int)victoryPanel.x + 60, (int)victoryPanel.y + 180, 16, (Color){100, 80, 0, 255});
         }
 
         EndDrawing();
