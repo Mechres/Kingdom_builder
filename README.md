@@ -2,6 +2,12 @@
 
 A beginner-friendly prototype setup for a cozy isometric city-builder.
 
+## Current Status
+
+- Beginner prototype complete.
+- Playable features now include isometric grid rendering, camera controls, hut placement, resource counters, hut costs, and 1-second simulation ticks.
+- One-command build/run flow is available through scripts in the scripts folder.
+
 ## What is included
 
 - A minimal C starter in src/main.c
@@ -78,4 +84,4 @@ Build and stage only (no launch):
 
 ## Next Step
 
-After running this starter, implement resources and a 1-second simulation tick.
+Next up: population simulation, villager states, home assignment, and simple production buildings.

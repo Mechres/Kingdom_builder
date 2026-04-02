@@ -1,6 +1,10 @@
 grid
 # Kingdom Builder - Game Plan
 
+## Status
+- Beginner prototype is complete.
+- Current playable focus: grid placement, isometric camera, resource counters, hut costs, and 1-second simulation ticks.
+
 ## 1) Vision
 - A cozy isometric city-builder where the player guides a settlement from the Stone Age to the Modern Age.
 - Focus on relaxed strategy, satisfying progression, and a living population.
@@ -130,3 +134,40 @@ grid
 3. Implement 3-resource economy and UI counters.
 4. Add 5 villagers with basic gather and deliver behavior.
 5. Playtest and tune pacing before adding new ages.
+
+## 12) Next Part Plan - Core Settlement Simulation
+
+### Goal
+- Turn the prototype into a real settlement simulator where buildings, population, and resources affect each other.
+
+### Core Systems To Build Next
+- Villagers that spawn from huts.
+- Basic villager states: idle, gather, deliver, rest.
+- Home assignment so huts support population.
+- Food consumption so population creates pressure on the economy.
+- Simple production buildings such as a berry gatherer and wood camp.
+- Storage limits so resources matter more.
+
+### Suggested Build Order
+1. Add villager entities with position and state.
+2. Spawn villagers from huts on a timer.
+3. Give villagers simple movement and task logic.
+4. Add one gather building and one delivery loop.
+5. Make food drain based on population.
+6. Add a basic happiness or stability meter.
+7. Add an age-up condition for leaving the Stone Age.
+
+### Milestone 5 - Population Prototype
+- Villagers appear, move, and return home.
+- Huts increase population capacity.
+- Food is required to keep villagers alive.
+
+### Milestone 6 - Stone Age Economy
+- Add gatherer hut, storage, and campfire.
+- Create a simple production chain.
+- Balance income versus consumption.
+
+### Milestone 7 - Age Transition Prototype
+- Add a minimal tech/age-up screen.
+- Unlock the next age when population and resources are high enough.
+- Keep the content limited, but make the progression feel real.
