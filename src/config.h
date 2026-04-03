@@ -1,0 +1,58 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+// Game simulation constants
+#define STARTING_FOOD 20
+#define STARTING_WOOD 18
+#define STARTING_STONE 10
+#define STARTING_METAL 0
+
+#define INITIAL_STABILITY 50.0f
+#define MAX_STABILITY 100.0f
+#define MIN_STABILITY 0.0f
+
+// Zoom constraints
+#define MIN_ZOOM 0.35f
+#define MAX_ZOOM 2.5f
+
+// Status message timers
+#define STATUS_TIMER_PLACEMENT 1.5f
+#define STATUS_TIMER_REMOVAL 1.5f
+#define STATUS_TIMER_INVALID 2.0f
+#define STATUS_TIMER_REMOVAL_SPECIAL 1.7f
+#define STATUS_TIMER_AGE_UP 2.4f
+#define STATUS_TIMER_TUTORIAL 2.0f
+#define STATUS_TIMER_STARVATION 5.0f
+#define STATUS_TIMER_VICTORY 2.0f
+
+// Stability modifiers
+#define STABILITY_BASE 50.0f
+#define STABILITY_HOUSING_PENALTY 15.0f
+#define STABILITY_FOOD_SHORTAGE_PENALTY 30.0f
+#define STABILITY_EMPLOYMENT_BONUS 20.0f
+#define STABILITY_EMPLOYMENT_GOOD 10.0f
+#define STABILITY_EMPLOYMENT_FAIR 5.0f
+#define STABILITY_TAVERN_BONUS 15.0f
+#define STABILITY_NO_CAMPFIRE_PENALTY 10.0f
+
+// Resource generation rates (per simulation tick)
+#define RESOURCE_GENERATION_RATE 1
+
+// Villager spawning and limits
+#define VILLAGER_SPAWN_RATE 2
+
+// Food consumption
+#define FOOD_CONSUMPTION_PER_VILLAGER 1
+#define FOOD_PER_TICK 1
+
+// Gameplay constants
+#define ROAD_SPEED_MULTIPLIER 1.5f
+#define BRONZE_AGE_POPULATION 6
+#define BRONZE_AGE_STABILITY 60.0f
+#define BRONZE_AGE_CAMPFIRE_COUNT 1
+
+#define IRON_AGE_POPULATION 36
+#define IRON_AGE_STABILITY 80.0f
+#define IRON_AGE_WORKSHOP_COUNT 1
+
+#endif // CONFIG_H

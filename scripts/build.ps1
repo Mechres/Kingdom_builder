@@ -9,13 +9,23 @@ param(
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$srcFile = Join-Path $projectRoot "src\main.c"
+$mainFile = Join-Path $projectRoot "src\main.c"
+$simFile = Join-Path $projectRoot "src\sim.c"
+$renderFile = Join-Path $projectRoot "src\render.c"
 $buildDir = Join-Path $projectRoot "build"
 $outFile = Join-Path $buildDir "kingdom_builder.exe"
 $vcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
 
-if (-not (Test-Path $srcFile)) {
-    Write-Error "Source file not found: $srcFile"
+if (-not (Test-Path $mainFile)) {
+    Write-Error "Source file not found: $mainFile"
+}
+
+if (-not (Test-Path $simFile)) {
+    Write-Error "Source file not found: $simFile"
+}
+
+if (-not (Test-Path $renderFile)) {
+    Write-Error "Source file not found: $renderFile"
 }
 
 if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
@@ -98,10 +108,14 @@ if (-not $selection) {
 New-Item -Path $buildDir -ItemType Directory -Force | Out-Null
 
 Write-Host "Using triplet: $($selection.Triplet)"
-Write-Host "Compiling: $srcFile"
+Write-Host "Compiling: $mainFile"
+Write-Host "Compiling: $simFile"
+Write-Host "Compiling: $renderFile"
 
 $gccArgs = @(
-    $srcFile,
+    $mainFile,
+    $simFile,
+    $renderFile,
     "-o", $outFile,
     "-I$($selection.IncludeDir)",
     "-L$($selection.LibDir)",
