@@ -229,6 +229,202 @@ void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int scre
     DrawText("Press R to start a new game, or continue building.", (int)victoryPanel.x + 60, (int)victoryPanel.y + 180, 16, (Color){82, 66, 51, 255});
 }
 
+// Menu system functions
+void DrawMainMenu(int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    
+    // Menu panel
+    int panelW = 350;
+    int panelH = 280;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    
+    // Title
+    DrawText("MAIN MENU", panelX + 30, panelY + 20, 28, (Color){67, 49, 35, 255});
+    
+    // Menu options
+    int optionY = panelY + 80;
+    int optionSpacing = 50;
+    
+    // B - Build
+    Color buildColor = IsKeyDown(KEY_B) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
+    DrawText("B - BUILD", panelX + 30, optionY, 20, buildColor);
+    DrawText("Select and place buildings", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    
+    // R - Research
+    optionY += optionSpacing;
+    Color researchColor = IsKeyDown(KEY_R) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
+    DrawText("R - RESEARCH", panelX + 30, optionY, 20, researchColor);
+    DrawText("Develop new technologies", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    
+    // S - Settings
+    optionY += optionSpacing;
+    Color settingsColor = IsKeyDown(KEY_S) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
+    DrawText("S - SETTINGS", panelX + 30, optionY, 20, settingsColor);
+    DrawText("Game options and toggles", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    
+    // Instructions
+    DrawText("ESC - Close Menu", panelX + 30, panelY + panelH - 40, 12, (Color){125, 98, 72, 255});
+}
+
+void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    
+    // Menu panel (taller for all buildings)
+    int panelW = 400;
+    int panelH = 500;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    
+    // Title
+    DrawText("BUILDINGS", panelX + 30, panelY + 15, 24, (Color){67, 49, 35, 255});
+    
+    int itemY = panelY + 55;
+    int itemSpacing = 45;
+    int itemX = panelX + 30;
+    
+    // Building list with costs
+    struct { int key; const char* name; const char* cost; int reqAge; } buildings[] = {
+        {KEY_ONE, "Hut", "4W, 2S", AGE_STONE},
+        {KEY_TWO, "Gatherer", "3W, 1S", AGE_STONE},
+        {KEY_THREE, "Campfire", "5W", AGE_STONE},
+        {KEY_FOUR, "Road", "1W", AGE_STONE},
+        {KEY_FIVE, "Mine", "6W, 4S", AGE_STONE},
+        {KEY_SIX, "Workshop", "5W, 3S, 4M", AGE_BRONZE},
+        {KEY_SEVEN, "Tavern", "6W, 2S, 2M", AGE_BRONZE},
+        {KEY_EIGHT, "Smelter", "8W, 5S", AGE_BRONZE},
+        {KEY_NINE, "Barracks", "8W, 4S, 2M", AGE_MEDIEVAL}
+    };
+    
+    for (int i = 0; i < 9; i++) {
+        // Check if building is available
+        bool available = (currentAge >= buildings[i].reqAge);
+        Color textColor = available ? (Color){82, 66, 51, 255} : (Color){150, 150, 150, 255};
+        Color keyColor = IsKeyDown(buildings[i].key) ? (Color){181, 118, 72, 255} : textColor;
+        
+        // Draw key and name
+        DrawText(TextFormat("%d", i + 1), itemX, itemY, 16, keyColor);
+        DrawText(TextFormat("- %s", buildings[i].name), itemX + 30, itemY, 16, textColor);
+        
+        // Draw cost
+        DrawText(buildings[i].cost, itemX + 200, itemY, 13, (Color){100, 100, 100, 255});
+        
+        itemY += itemSpacing;
+    }
+    
+    // Instructions
+    DrawText("ESC - Back to Menu | LMB place | RMB remove", panelX + 20, panelY + panelH - 30, 11, (Color){125, 98, 72, 255});
+}
+
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    
+    // Menu panel
+    int panelW = 400;
+    int panelH = 280;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    
+    // Title
+    DrawText("RESEARCH", panelX + 30, panelY + 15, 24, (Color){67, 49, 35, 255});
+    
+    int itemY = panelY + 60;
+    int itemSpacing = 60;
+    
+    // Research items
+    struct { int key; const char* name; int* status; int reqAge; } research[] = {
+        {KEY_ONE, "Advanced Farming", &advancedFarming, AGE_BRONZE},
+        {KEY_TWO, "Metalworking", &metalworking, AGE_BRONZE},
+        {KEY_THREE, "Defense", &defense, AGE_MEDIEVAL}
+    };
+    
+    for (int i = 0; i < 3; i++) {
+        bool available = (currentAge >= research[i].reqAge);
+        Color keyColor = IsKeyDown(research[i].key) ? (Color){181, 118, 72, 255} : (Color){82, 66, 51, 255};
+        
+        // Key and name
+        DrawText(TextFormat("%d - %s", i + 1, research[i].name), 30 + panelX, itemY, 16, keyColor);
+        
+        // Status
+        Color statusColor;
+        const char* statusText;
+        
+        if (!available) {
+            statusColor = (Color){150, 150, 150, 255};
+            statusText = "Locked";
+        } else if (*research[i].status == 0) {
+            statusColor = (Color){150, 150, 150, 255};
+            statusText = "Available";
+        } else if (*research[i].status == 1) {
+            statusColor = YELLOW;
+            statusText = "In Progress";
+        } else {
+            statusColor = (Color){100, 200, 100, 255};
+            statusText = "Complete";
+        }
+        
+        DrawText(statusText, 250 + panelX, itemY, 14, statusColor);
+        
+        itemY += itemSpacing;
+    }
+    
+    // Instructions
+    DrawText("Press number to activate research", panelX + 30, panelY + panelH - 35, 12, (Color){125, 98, 72, 255});
+    DrawText("ESC - Back to Menu", panelX + 30, panelY + panelH - 20, 12, (Color){125, 98, 72, 255});
+}
+
+void DrawMenuSettings(int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    
+    // Menu panel
+    int panelW = 350;
+    int panelH = 300;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    
+    // Title
+    DrawText("SETTINGS", panelX + 30, panelY + 20, 24, (Color){67, 49, 35, 255});
+    
+    int itemY = panelY + 70;
+    int itemSpacing = 50;
+    
+    // Settings options (for future)
+    DrawText("Coming Soon", panelX + 30, itemY, 16, (Color){100, 100, 100, 255});
+    DrawText("- Graphics", panelX + 40, itemY + 28, 14, (Color){125, 98, 72, 255});
+    DrawText("- Audio", panelX + 40, itemY + 50, 14, (Color){125, 98, 72, 255});
+    DrawText("- Difficulty", panelX + 40, itemY + 72, 14, (Color){125, 98, 72, 255});
+    
+    // Instructions
+    DrawText("ESC - Back to Menu", panelX + 30, panelY + panelH - 30, 12, (Color){125, 98, 72, 255});
+}
+
+MenuState HandleMenuInput(MenuState currentMenu) {
+    // From main menu
+    if (currentMenu == MENU_MAIN) {
+        if (IsKeyPressed(KEY_B)) return MENU_BUILD;
+        if (IsKeyPressed(KEY_RIGHT_BRACKET)) return MENU_RESEARCH;  // Using ] for research in menu (R is taken)
+        if (IsKeyPressed(KEY_S)) return MENU_SETTINGS;
+    }
+    
+    return currentMenu;
+}
+
 void InitializeUI(void) {
     // Initialize any UI-related resources here
     // Currently empty, but reserved for future initialization

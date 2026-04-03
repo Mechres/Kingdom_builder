@@ -12,6 +12,7 @@
 #define SCREEN_HEIGHT 720
 
 int main(void) {
+    SetConfigFlags(FLAG_VSYNC_HINT);  // Enable vsync
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Kingdom Builder - raylib starter");
     SetTargetFPS(60);
 
@@ -51,13 +52,17 @@ int main(void) {
     float defenseResearch = 0.0f;
     const float RESEARCH_COST = 500.0f;  // Metal cost for research per 10 seconds
     
-    char statusMessage[96] = "Place huts to grow your settlement.";
-    float statusTimer = 0.0f;
+    char statusMessage[96] = "Press ESC to open menu system. (Ctrl+Q to quit)";
+    float statusTimer = 5.0f;
     bool isStarving = false;
     float stability = 50.0f;
     bool canAdvance = false;
     bool showAgeUpScreen = false;
     bool hasWon = false;
+    bool shouldQuit = false;  // Custom quit flag instead of relying on WindowShouldClose() for ESC
+    
+    // Menu system
+    MenuState currentMenu = MENU_NONE;
     Age currentAge = AGE_STONE;
     char ageUpTitle[64] = "Age Up Complete";
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
@@ -80,7 +85,7 @@ int main(void) {
     ParticleSystem particles = {0};
     InitializeParticles(&particles);
 
-    while (!WindowShouldClose()) {
+    while (!shouldQuit) {
         float dt = GetFrameTime();
 
         float panSpeed = 500.0f * dt / zoom;
@@ -95,39 +100,42 @@ int main(void) {
         if (zoom > 2.5f) zoom = 2.5f;
         
         // Settings menu toggle
-        if (!showAgeUpScreen && IsKeyPressed(KEY_S)) {
+        if (!showAgeUpScreen && IsKeyPressed(KEY_S) && currentMenu == MENU_NONE) {
             settings.showSettingsMenu = !settings.showSettingsMenu;
         }
 
-        if (!showAgeUpScreen && IsKeyPressed(KEY_ONE)) {
-            buildMode = BUILD_HUT;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
-            statusTimer = 1.5f;
-        }
-        if (!showAgeUpScreen && IsKeyPressed(KEY_TWO)) {
-            buildMode = BUILD_GATHERER;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
-            statusTimer = 1.5f;
-        }
-        if (!showAgeUpScreen && IsKeyPressed(KEY_THREE)) {
-            buildMode = BUILD_CAMPFIRE;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
-            statusTimer = 1.5f;
-        }
-        if (!showAgeUpScreen && IsKeyPressed(KEY_FOUR)) {
-            buildMode = BUILD_ROAD;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
-            statusTimer = 1.5f;
-        }
-        if (!showAgeUpScreen && IsKeyPressed(KEY_FIVE)) {
-            buildMode = BUILD_MINE;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
-            statusTimer = 1.5f;
-        }
-        if (!showAgeUpScreen && IsKeyPressed(KEY_SIX)) {
-            buildMode = BUILD_WORKSHOP;
-            snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
-            statusTimer = 1.5f;
+        // Quick build shortcuts (disabled when menu is open - use menu system instead)
+        if (!showAgeUpScreen && currentMenu == MENU_NONE) {
+            if (IsKeyPressed(KEY_ONE)) {
+                buildMode = BUILD_HUT;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
+                statusTimer = 1.5f;
+            }
+            if (IsKeyPressed(KEY_TWO)) {
+                buildMode = BUILD_GATHERER;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
+                statusTimer = 1.5f;
+            }
+            if (IsKeyPressed(KEY_THREE)) {
+                buildMode = BUILD_CAMPFIRE;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
+                statusTimer = 1.5f;
+            }
+            if (IsKeyPressed(KEY_FOUR)) {
+                buildMode = BUILD_ROAD;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
+                statusTimer = 1.5f;
+            }
+            if (IsKeyPressed(KEY_FIVE)) {
+                buildMode = BUILD_MINE;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
+                statusTimer = 1.5f;
+            }
+            if (IsKeyPressed(KEY_SIX)) {
+                buildMode = BUILD_WORKSHOP;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
+                statusTimer = 1.5f;
+            }
         }
 
         if (statusTimer > 0.0f) {
@@ -298,7 +306,7 @@ int main(void) {
             }
         }
 
-        if (!showAgeUpScreen && !clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!showAgeUpScreen && !clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);
@@ -431,7 +439,7 @@ int main(void) {
                 statusTimer = 1.7f;
             }
         }
-        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             if (huts[gx][gy]) {
@@ -515,6 +523,73 @@ int main(void) {
             statusTimer = 2.4f;
         }
 
+        // Menu system: ESC key opens/closes menu
+        if (!showAgeUpScreen && IsKeyPressed(KEY_ESCAPE)) {
+            if (currentMenu == MENU_NONE) {
+                currentMenu = MENU_MAIN;
+            } else if (currentMenu == MENU_MAIN) {
+                currentMenu = MENU_NONE;
+            } else {
+                currentMenu = MENU_MAIN;
+            }
+        }
+        
+        // Handle menu navigation
+        if (currentMenu != MENU_NONE) {
+            MenuState nextMenu = HandleMenuInput(currentMenu);
+            if (nextMenu != currentMenu) {
+                currentMenu = nextMenu;
+            }
+        }
+        
+        // Handle building selection from BUILD menu (1-9 keys)
+        if (currentMenu == MENU_BUILD) {
+            BuildMode selectedMode = -1;
+            if (IsKeyPressed(KEY_ONE)) selectedMode = BUILD_HUT;
+            else if (IsKeyPressed(KEY_TWO)) selectedMode = BUILD_GATHERER;
+            else if (IsKeyPressed(KEY_THREE)) selectedMode = BUILD_CAMPFIRE;
+            else if (IsKeyPressed(KEY_FOUR)) selectedMode = BUILD_ROAD;
+            else if (IsKeyPressed(KEY_FIVE)) selectedMode = BUILD_MINE;
+            else if (IsKeyPressed(KEY_SIX)) selectedMode = BUILD_WORKSHOP;
+            else if (IsKeyPressed(KEY_SEVEN)) selectedMode = BUILD_TAVERN;
+            else if (IsKeyPressed(KEY_EIGHT)) selectedMode = BUILD_SMELTER;
+            else if (IsKeyPressed(KEY_NINE)) selectedMode = BUILD_BARRACKS;
+            
+            if (selectedMode >= 0) {
+                buildMode = selectedMode;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
+                statusTimer = 1.5f;
+            }
+        }
+        
+        // Handle research activation from RESEARCH menu (1-3 keys)
+        if (currentMenu == MENU_RESEARCH) {
+            if (IsKeyPressed(KEY_ONE) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
+                advancedFarming = 1;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Advanced Farming research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_TWO) && currentAge >= AGE_BRONZE && metalworking == 0) {
+                metalworking = 1;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Metalworking research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_THREE) && currentAge >= AGE_MEDIEVAL && defense == 0) {
+                defense = 1;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
+                statusTimer = 2.0f;
+            }
+        }
+
+        // Quit: Ctrl+Q only (don't use WindowShouldClose() as it also detects ESC)
+        if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Q)) {
+            shouldQuit = true;
+        }
+
         if (!showAgeUpScreen && IsKeyPressed(KEY_R)) {
             for (int y = 0; y < MAP_H; y++) {
                 for (int x = 0; x < MAP_W; x++) {
@@ -571,7 +646,7 @@ int main(void) {
         }
 
         // Research input: P for farming, M for metalworking, D for defense
-        if (!showAgeUpScreen) {
+        if (!showAgeUpScreen && currentMenu == MENU_NONE) {
             if (IsKeyPressed(KEY_P) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
                 advancedFarming = 1;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Advanced Farming research");
@@ -1173,6 +1248,15 @@ int main(void) {
         
         // Draw age-up modal screen
         DrawAgeUpScreen(showAgeUpScreen, ageUpTitle, ageUpSubtitle, ageContinueButton, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw menu system
+        if (currentMenu == MENU_MAIN) {
+            DrawMainMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_BUILD) {
+            DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_RESEARCH) {
+            DrawResearchMenu(advancedFarming, metalworking, defense, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
         
         // Draw victory screen
         DrawVictoryScreen(hasWon, stats, SCREEN_WIDTH, SCREEN_HEIGHT);

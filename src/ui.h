@@ -4,6 +4,15 @@
 #include "raylib.h"
 #include "sim.h"
 
+// Menu state enum
+typedef enum {
+    MENU_NONE = 0,
+    MENU_MAIN = 1,
+    MENU_BUILD = 2,
+    MENU_RESEARCH = 3,
+    MENU_SETTINGS = 4
+} MenuState;
+
 // UI state structures
 typedef struct {
     char text[96];
@@ -46,6 +55,13 @@ void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerC
 void DrawAgeAdvanceButton(Age currentAge, bool canAdvance, int screenW, int screenH);
 void DrawAgeUpScreen(bool showScreen, const char* title, const char* subtitle, Rectangle continueBtn, int screenW, int screenH);
 void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int screenH);
+
+// Menu system
+void DrawMainMenu(int screenW, int screenH);
+void DrawBuildMenu(Age currentAge, int screenW, int screenH);
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH);
+void DrawMenuSettings(int screenW, int screenH);
+MenuState HandleMenuInput(MenuState currentMenu);
 
 // Initialize UI system
 void InitializeUI(void);
