@@ -21,6 +21,9 @@ int main(void) {
     bool roads[MAP_W][MAP_H] = {0};
     bool mines[MAP_W][MAP_H] = {0};
     bool workshops[MAP_W][MAP_H] = {0};
+    bool smelters[MAP_W][MAP_H] = {0};
+    bool taverns[MAP_W][MAP_H] = {0};
+    bool barracks[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -36,6 +39,18 @@ int main(void) {
     float tickAccumulator = 0.0f;
     float seasonTimer = 0.0f;
     Season currentSeason = SEASON_SPRING;
+    float eventTimer = 0.0f;
+    const float EVENT_CHECK_INTERVAL = 20.0f;  // Check for events every 20 seconds
+    
+    // Technology research tracking
+    int advancedFarming = 0;        // 0=locked, 1=researching, 2=complete
+    int metalworking = 0;
+    int defense = 0;
+    float farmingResearch = 0.0f;    // Progress 0-100
+    float metalResearch = 0.0f;
+    float defenseResearch = 0.0f;
+    const float RESEARCH_COST = 500.0f;  // Metal cost for research per 10 seconds
+    
     char statusMessage[96] = "Place huts to grow your settlement.";
     float statusTimer = 0.0f;
     bool isStarving = false;
@@ -58,6 +73,12 @@ int main(void) {
     InitializePlacementAnims(&placementAnims);
     TextureCache textures = {0};
     InitializeTextureCache(&textures);
+    HarvestableResource resources[MAX_HARVESTABLE] = {0};
+    InitializeResources(resources);
+    Decoration decorations[MAX_DECORATIONS] = {0};
+    InitializeDecorations(decorations);
+    ParticleSystem particles = {0};
+    InitializeParticles(&particles);
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
@@ -163,6 +184,11 @@ int main(void) {
                 hoverAffordable = wood >= ROAD_WOOD_COST;
             } else if (buildMode == BUILD_MINE) {
                 hoverAffordable = (currentAge >= AGE_BRONZE && wood >= MINE_WOOD_COST && stone >= MINE_STONE_COST);
+            } else if (buildMode == BUILD_BARRACKS) {
+                hoverAffordable = (currentAge >= AGE_MEDIEVAL && wood >= 8 && stone >= 4 && metal >= 2);
+                if (barracks[hoverGx][hoverGy]) {
+                    hoverRule = PLACE_BLOCKED_BUILDING;
+                }
             } else {
                 hoverAffordable = (currentAge >= AGE_IRON && wood >= WORKSHOP_WOOD_COST && stone >= WORKSHOP_STONE_COST && metal >= WORKSHOP_METAL_COST);
             }
@@ -373,6 +399,26 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood, %d stone, and %d metal for a workshop", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
                         statusTimer = 2.0f;
                     }
+                } else if (buildMode == BUILD_BARRACKS) {
+                    if (currentAge < AGE_MEDIEVAL) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Barracks requires Medieval Age");
+                        statusTimer = 1.7f;
+                    } else if (wood >= 8 && stone >= 4 && metal >= 2) {
+                        barracks[gx][gy] = true;
+                        wood -= 8;
+                        stone -= 4;
+                        metal -= 2;
+                        PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-8 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-4 Stone", (Color){200, 150, 100, 255});
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-2 Metal", (Color){200, 200, 100, 255});
+                        snprintf(statusMessage, sizeof(statusMessage), "Built barracks: -8 wood, -4 stone, -2 metal");
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need 8 wood, 4 stone, and 2 metal for barracks");
+                        statusTimer = 2.0f;
+                    }
                 }
             } else if (placeRule == PLACE_BLOCKED_BUILDING) {
                 snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: tile already occupied");
@@ -418,6 +464,11 @@ int main(void) {
                 PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed workshop");
                 statusTimer = 1.7f;
+            } else if (barracks[gx][gy]) {
+                barracks[gx][gy] = false;
+                PlayRemoveSound();
+                snprintf(statusMessage, sizeof(statusMessage), "Removed barracks");
+                statusTimer = 1.7f;
             }
         }
 
@@ -434,6 +485,11 @@ int main(void) {
                     PlayAgeUpSound();
                     snprintf(ageUpTitle, sizeof(ageUpTitle), "Age Up Complete");
                     snprintf(ageUpSubtitle, sizeof(ageUpSubtitle), "Welcome to the Iron Age");
+                } else if (currentAge == AGE_IRON) {
+                    currentAge = AGE_MEDIEVAL;
+                    PlayAgeUpSound();
+                    snprintf(ageUpTitle, sizeof(ageUpTitle), "Age Up Complete");
+                    snprintf(ageUpSubtitle, sizeof(ageUpSubtitle), "Welcome to the Medieval Age");
                 }
                 canAdvance = false;
                 showAgeUpScreen = true;
@@ -514,17 +570,49 @@ int main(void) {
             }
         }
 
+        // Research input: P for farming, M for metalworking, D for defense
+        if (!showAgeUpScreen) {
+            if (IsKeyPressed(KEY_P) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
+                advancedFarming = 1;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Advanced Farming research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_M) && currentAge >= AGE_BRONZE && metalworking == 0) {
+                metalworking = 1;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Metalworking research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_D) && currentAge >= AGE_MEDIEVAL && defense == 0) {
+                defense = 1;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
+                statusTimer = 2.0f;
+            }
+        }
+
         int hutCount = CountHuts(huts);
         int gathererCount = CountGatherers(gatherers);
         int campfireCount = CountCampfires(campfires);
         int roadCount = CountRoads(roads);
         int mineCount = CountMines(mines);
         int workshopCount = CountWorkshops(workshops);
+        
+        // Count smelters, taverns, and barracks
+        int smelterCount = 0, tavernCount = 0, barracksCount = 0;
+        for (int y = 0; y < MAP_H; y++) {
+            for (int x = 0; x < MAP_W; x++) {
+                if (smelters[x][y]) smelterCount++;
+                if (taverns[x][y]) tavernCount++;
+                if (barracks[x][y]) barracksCount++;
+            }
+        }
+        
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
         if (!showAgeUpScreen) {
             UpdateVillagers(villagers, dt, roads);
+            UpdateResources(resources, dt);
+            UpdateParticles(&particles, dt);
         }
 
         if (!showAgeUpScreen) {
@@ -556,13 +644,109 @@ int main(void) {
             if (currentSeason == SEASON_WINTER) {
                 foodProduction = (int)(foodProduction * WINTER_FOOD_PRODUCTION_PENALTY);
             }
+            
+            // Physical harvesting: each working gatherer harvests from trees
+            int treesHarvested = 0;
+            for (int g = 0; g < workingGatherers && treesHarvested < workingGatherers; g++) {
+                if (TryHarvestResource(resources, 0, 0, RESOURCE_TREE)) {
+                    treesHarvested++;
+                }
+            }
+            
+            foodProduction = treesHarvested * 3 + campfireCount;
+            
+            // Calculate specialist bonuses
+            int farmerCount = 0, minerCount = 0, scholarCount = 0;
+            for (int i = 0; i < MAX_VILLAGERS; i++) {
+                if (villagers[i].active) {
+                    if (villagers[i].type == VILLAGER_TYPE_FARMER) farmerCount++;
+                    else if (villagers[i].type == VILLAGER_TYPE_MINER) minerCount++;
+                    else if (villagers[i].type == VILLAGER_TYPE_SCHOLAR) scholarCount++;
+                }
+            }
+            
+            // Farmer bonus: +20% food production (+30% if advanced farming researched)
+            if (farmerCount > 0) {
+                float foodBonus = 1.2f;
+                if (advancedFarming == 2) foodBonus = 1.3f;
+                foodProduction = (int)(foodProduction * foodBonus);
+            }
+            
             food += foodProduction;
-            metal += mineCount * 2;
+            
+            // Emit smoke from active campfires
+            if (campfireCount > 0) {
+                for (int cy = 0; cy < MAP_H; cy++) {
+                    for (int cx = 0; cx < MAP_W; cx++) {
+                        if (campfires[cx][cy]) {
+                            float worldX = (cx - cy) * (TILE_W * 0.5f);
+                            float worldY = (cx + cy) * (TILE_H * 0.5f);
+                            EmitParticles(&particles, worldX, worldY, 2, (Color){200, 180, 160, 150}, 0.3f);
+                        }
+                    }
+                }
+            }
+            
+            // Miner bonus: +30% metal production (+40% if metalworking researched)
+            int metalProduction = mineCount * 2;
+            if (minerCount > 0) {
+                float metalBonus = 1.3f;
+                if (metalworking == 2) metalBonus = 1.4f;
+                metalProduction = (int)(metalProduction * metalBonus);
+            }
+            metal += metalProduction;
+
+            // Smelter production: converts wood + stone into metal
+            if (smelterCount > 0) {
+                int smeltProduction = smelterCount;
+                if (wood >= smeltProduction && stone >= smeltProduction) {
+                    wood -= smeltProduction;
+                    stone -= smeltProduction;
+                    metal += smeltProduction * 3;
+                    
+                    // Emit sparks from active smelters
+                    for (int sy = 0; sy < MAP_H; sy++) {
+                        for (int sx = 0; sx < MAP_W; sx++) {
+                            if (smelters[sx][sy]) {
+                                float worldX = (sx - sy) * (TILE_W * 0.5f);
+                                float worldY = (sx + sy) * (TILE_H * 0.5f);
+                                EmitParticles(&particles, worldX, worldY, 3, (Color){255, 150, 50, 200}, 0.5f);
+                            }
+                        }
+                    }
+                }
+            }
 
             if (currentAge >= AGE_IRON) {
                 metal -= workshopCount;
                 if (metal < 0) {
                     metal = 0;
+                }
+            }
+            
+            // Research progress: costs metal per 10 seconds
+            if (advancedFarming == 1) {
+                farmingResearch += 10.0f;  // 10 points per tick = 100% in 10 seconds
+                if (farmingResearch >= 100.0f) {
+                    advancedFarming = 2;
+                    snprintf(statusMessage, sizeof(statusMessage), "Advanced Farming complete! +20% food prod");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (metalworking == 1) {
+                metalResearch += 10.0f;
+                if (metalResearch >= 100.0f) {
+                    metalworking = 2;
+                    snprintf(statusMessage, sizeof(statusMessage), "Metalworking complete! +30% metal prod");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (defense == 1) {
+                defenseResearch += 10.0f;
+                if (defenseResearch >= 100.0f) {
+                    defense = 2;
+                    snprintf(statusMessage, sizeof(statusMessage), "Defense complete! Barracks stronger");
+                    statusTimer = 3.0f;
                 }
             }
 
@@ -628,6 +812,17 @@ int main(void) {
                 targetStability += workshopCount * 4.0f;
             }
             
+            // Tavern bonus: consumes food, provides massive stability boost
+            if (tavernCount > 0 && food >= tavernCount * 2) {
+                food -= tavernCount * 2;
+                targetStability += tavernCount * 8.0f;
+            }
+            
+            // Scholar bonus: +5% stability per scholar
+            if (scholarCount > 0) {
+                targetStability += scholarCount * 2.0f;
+            }
+            
             // Winter penalty: harder times when snow falls
             if (currentSeason == SEASON_WINTER) {
                 targetStability -= WINTER_STABILITY_PENALTY;
@@ -647,6 +842,8 @@ int main(void) {
                 canAdvance = (villagerCount >= 15 && foodPerSecond >= 10);
             } else if (currentAge == AGE_BRONZE) {
                 canAdvance = (villagerCount >= 24 && metal >= 30 && stability >= 65.0f);
+            } else if (currentAge == AGE_IRON) {
+                canAdvance = (villagerCount >= 36 && stability >= 80.0f && workshopCount >= 1);
             } else {
                 canAdvance = false;
             }
@@ -655,6 +852,13 @@ int main(void) {
             if (!hasWon && currentAge == AGE_IRON && villagerCount >= 36 && stability >= 80.0f && workshopCount >= 1) {
                 hasWon = true;
                 snprintf(statusMessage, sizeof(statusMessage), "Your settlement has flourished into a grand civilization!");
+                statusTimer = 5.0f;
+            }
+            
+            // Check Medieval Age victory
+            if (!hasWon && currentAge == AGE_MEDIEVAL && villagerCount >= 60 && stability >= 90.0f && barracksCount >= 2) {
+                hasWon = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Your medieval empire stands supreme!");
                 statusTimer = 5.0f;
             }
 
@@ -685,6 +889,66 @@ int main(void) {
                 metal = (int)(metal * 0.8f);
             } else if (stability < 40.0f) {
                 wood = (int)(wood * 0.9f);
+            }
+            
+            // Event processing: random events occur periodically
+            eventTimer += dt;
+            if (eventTimer >= EVENT_CHECK_INTERVAL && villagerCount > 0) {
+                eventTimer = 0.0f;
+                int eventRoll = GetRandomValue(0, 99);
+                GameEvent event = EVENT_NONE;
+                
+                if (eventRoll < 15) {
+                    event = EVENT_TREASURE_FOUND;
+                    int treasureResource = GetRandomValue(0, 3);  // Random resource type
+                    if (treasureResource == 0) {
+                        food += 50;
+                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 food");
+                    } else if (treasureResource == 1) {
+                        wood += 50;
+                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 wood");
+                    } else if (treasureResource == 2) {
+                        stone += 50;
+                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 stone");
+                    } else {
+                        metal += 20;
+                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +20 metal");
+                    }
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 30 && currentSeason != SEASON_SPRING) {
+                    event = EVENT_CROP_FAILURE;
+                    food = (int)(food * 0.7f);
+                    snprintf(statusMessage, sizeof(statusMessage), "Crop failure! Food production halted");
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 40) {
+                    event = EVENT_ABUNDANCE;
+                    food = (int)(food * 1.3f);
+                    wood = (int)(wood * 1.2f);
+                    snprintf(statusMessage, sizeof(statusMessage), "Season of abundance! Production surges");
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 50 && villagerCount < population * 0.9f) {
+                    event = EVENT_MIGRATION;
+                    for (int i = 0; i < 2 && villagerCount < population; i++) {
+                        int hutIndex = FindAvailableHut(huts, villagers);
+                        if (hutIndex >= 0) {
+                            int homeX = hutIndex % MAP_W;
+                            int homeY = hutIndex / MAP_W;
+                            SpawnVillager(villagers, homeX, homeY);
+                        }
+                    }
+                    snprintf(statusMessage, sizeof(statusMessage), "Refugees arrived! +2 villagers");
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 60) {
+                    event = EVENT_BANDIT_RAID;
+                    int loot = GetRandomValue(10, 30);
+                    wood -= loot;
+                    metal -= GetRandomValue(5, 15);
+                    if (wood < 0) wood = 0;
+                    if (metal < 0) metal = 0;
+                    stability -= 10.0f;
+                    snprintf(statusMessage, sizeof(statusMessage), "Bandit raid! Resources stolen");
+                    statusTimer = 3.0f;
+                }
             }
         }
 
@@ -746,7 +1010,25 @@ int main(void) {
                 } else if (workshops[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
                     DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
+                } else if (barracks[x][y]) {
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
                 }
+            }
+        }
+
+        // Draw harvestable resources
+        for (int i = 0; i < MAX_HARVESTABLE; i++) {
+            if (!resources[i].active || resources[i].amount == 0) continue;
+            
+            Vec2 p = GridToScreen(resources[i].x, resources[i].y, zoom, camOffset);
+            float tw = TILE_W * zoom;
+            float th = TILE_H * zoom;
+            
+            if (resources[i].type == RESOURCE_TREE) {
+                DrawSpriteAtGrid(&textures, &textures.tree, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
+            } else {
+                DrawSpriteAtGrid(&textures, &textures.rock, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
             }
         }
 
@@ -787,6 +1069,14 @@ int main(void) {
                 Rectangle mineGhost = {p.x - tw * 0.16f, p.y - th * 0.55f, tw * 0.32f, th * 0.50f};
                 DrawRectangleRounded(mineGhost, 0.15f, 4, (Color){115, 121, 133, 150});
                 DrawRectangleLinesEx(mineGhost, 2.0f, (Color){78, 82, 92, 180});
+            } else if (buildMode == BUILD_WORKSHOP) {
+                Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
+                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
+                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){112, 92, 46, 180});
+            } else if (buildMode == BUILD_BARRACKS) {
+                Rectangle barracksGhost = {p.x - tw * 0.19f, p.y - th * 0.58f, tw * 0.38f, th * 0.54f};
+                DrawRectangleRounded(barracksGhost, 0.15f, 4, (Color){156, 91, 76, 150});
+                DrawRectangleLinesEx(barracksGhost, 2.0f, (Color){96, 56, 46, 180});
             } else {
                 Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
                 DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
@@ -815,10 +1105,29 @@ int main(void) {
 
             DrawCircleV((Vector2){drawX, drawY}, 5.0f * zoom, villagerColor);
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
+            
+            // Draw hunger/energy status bars above villager
+            float barWidth = 8.0f * zoom;
+            float barHeight = 2.0f * zoom;
+            float hungerPct = villagers[i].hunger / 100.0f;
+            float energyPct = villagers[i].energy / 100.0f;
+            
+            if (hungerPct > 0.5f) {
+                DrawRectangle((int)(drawX - barWidth * 0.5f), (int)(drawY - 10.0f * zoom), 
+                             (int)(barWidth * hungerPct), (int)barHeight, (Color){220, 100, 60, 200});
+            }
+            if (energyPct < 0.5f) {
+                DrawRectangle((int)(drawX - barWidth * 0.5f), (int)(drawY - 7.0f * zoom), 
+                             (int)(barWidth * energyPct), (int)barHeight, (Color){100, 150, 200, 200});
+            }
         }
 
+        // Draw particles
+        DrawParticles(&particles, zoom, camOffset);
+        
         // Draw main UI panels
         DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, currentSeason, SCREEN_WIDTH);
+        DrawResearchPanel(advancedFarming, farmingResearch, metalworking, metalResearch, defense, defenseResearch, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw build menu buttons
         BuildMenuButtons buildButtons = InitializeBuildMenuButtons();

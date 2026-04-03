@@ -12,7 +12,14 @@ typedef enum {
     VILLAGER_WANDER = 1,
     VILLAGER_TRAVEL_WORK = 2,
     VILLAGER_WORK = 3,
-    VILLAGER_RETURN_HOME = 4
+    VILLAGER_RETURN_HOME = 4,
+    VILLAGER_TRAVEL_HARVEST = 5,
+    VILLAGER_HARVEST = 6,
+    VILLAGER_RETURN_HARVEST = 7,
+    VILLAGER_TRAVEL_EAT = 8,
+    VILLAGER_EAT = 9,
+    VILLAGER_TRAVEL_REST = 10,
+    VILLAGER_REST = 11
 } VillagerState;
 
 typedef enum {
@@ -23,13 +30,15 @@ typedef enum {
     BUILD_MINE = 4,
     BUILD_TAVERN = 5,
     BUILD_WORKSHOP = 6,
-    BUILD_SMELTER = 7
+    BUILD_SMELTER = 7,
+    BUILD_BARRACKS = 8
 } BuildMode;
 
 typedef enum {
     AGE_STONE = 0,
     AGE_BRONZE = 1,
-    AGE_IRON = 2
+    AGE_IRON = 2,
+    AGE_MEDIEVAL = 3
 } Age;
 
 typedef enum {
@@ -40,11 +49,34 @@ typedef enum {
 } Season;
 
 typedef enum {
+    EVENT_NONE = 0,
+    EVENT_TREASURE_FOUND = 1,      // +50 random resource
+    EVENT_CROP_FAILURE = 2,         // -30% food this tick
+    EVENT_PLAGUE = 3,               // Villagers get sick, lose efficiency
+    EVENT_MIGRATION = 4,            // +2 villagers join
+    EVENT_FIRE = 5,                 // Random building burns down
+    EVENT_ABUNDANCE = 6,            // +50% all production this tick
+    EVENT_BANDIT_RAID = 7           // Lose random resources
+} GameEvent;
+
+typedef enum {
     PLACE_OK = 0,
     PLACE_BLOCKED_BUILDING = 1,
     PLACE_BLOCKED_VILLAGER = 2,
     PLACE_CAMPFIRE_TOO_CLOSE = 3
 } PlaceRuleResult;
+
+typedef enum {
+    RESOURCE_TREE = 0,
+    RESOURCE_ROCK = 1
+} ResourceType;
+
+typedef enum {
+    VILLAGER_TYPE_WORKER = 0,
+    VILLAGER_TYPE_FARMER = 1,
+    VILLAGER_TYPE_MINER = 2,
+    VILLAGER_TYPE_SCHOLAR = 3
+} VillagerType;
 
 typedef struct {
     bool active;
@@ -60,14 +92,17 @@ typedef struct {
     float speed;
     float timer;
     VillagerState state;
+    VillagerType type;          // Specialized type: Worker, Farmer, Miner, Scholar
     float animBobOffset;
     float animBobTimer;
+    ResourceType carryingResource;
+    bool isCarrying;
+    int resourceAmount;
+    float lastEatTime;       // Time since last meal
+    float lastRestTime;      // Time since last rest
+    float hunger;            // 0-100: needs food
+    float energy;            // 0-100: needs rest
 } Villager;
-
-typedef enum {
-    RESOURCE_TREE = 0,
-    RESOURCE_ROCK = 1
-} ResourceType;
 
 typedef struct {
     bool active;
@@ -103,7 +138,7 @@ typedef struct {
 } BuildingDef;
 
 // Building definitions table
-extern const BuildingDef BuildingDefs[8];
+extern const BuildingDef BuildingDefs[9];
 
 // Building costs (kept for compatibility)
 #define HUT_WOOD_COST 4
@@ -155,6 +190,7 @@ PlaceRuleResult ValidatePlacement(
 int FindAvailableHut(bool huts[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]);
 void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY);
 void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W][MAP_H]);
+int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource resources[MAX_HARVESTABLE]);
 void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP_W][MAP_H]);
 
 // Pathfinding

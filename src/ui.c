@@ -67,6 +67,40 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     DrawText("Press 'S' for settings | 'E'/'Q' to zoom | 'H' for help", 28, 180, 12, (Color){125, 98, 72, 255});
 }
 
+void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalworking, float metalResearch, int defense, float defenseResearch, Age age, int screenWidth, int screenHeight) {
+    AnchorRect panel = GetAnchoredRect(ANCHOR_BOTTOM_RIGHT, -16, -16, 280, 120, screenWidth, screenHeight);
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    
+    DrawRectangle(panelX, panelY, 280, 120, (Color){255, 251, 242, 220});
+    DrawRectangleLines(panelX, panelY, 280, 120, (Color){125, 98, 72, 255});
+    
+    DrawText("Research (P/M/D)", panelX + 12, panelY + 8, 14, (Color){67, 49, 35, 255});
+    
+    // Advanced Farming (requires Bronze+)
+    if (age >= AGE_BRONZE) {
+        Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? YELLOW : (Color){150, 150, 150, 255};
+        const char *farmStatus = (advancedFarming == 2) ? "DONE" : (advancedFarming == 1) ? TextFormat("%.0f%%", farmingResearch) : "Locked";
+        DrawText(TextFormat("Farming: %s", farmStatus), panelX + 12, panelY + 28, 12, farmColor);
+    }
+    
+    // Metalworking (requires Bronze+)
+    if (age >= AGE_BRONZE) {
+        Color metalColor = (metalworking == 2) ? (Color){100, 200, 100, 255} : (metalworking == 1) ? YELLOW : (Color){150, 150, 150, 255};
+        const char *metalStatus = (metalworking == 2) ? "DONE" : (metalworking == 1) ? TextFormat("%.0f%%", metalResearch) : "Locked";
+        DrawText(TextFormat("Metalworking: %s", metalStatus), panelX + 12, panelY + 45, 12, metalColor);
+    }
+    
+    // Defense (requires Medieval+)
+    if (age >= AGE_MEDIEVAL) {
+        Color defenseColor = (defense == 2) ? (Color){100, 200, 100, 255} : (defense == 1) ? YELLOW : (Color){150, 150, 150, 255};
+        const char *defenseStatus = (defense == 2) ? "DONE" : (defense == 1) ? TextFormat("%.0f%%", defenseResearch) : "Locked";
+        DrawText(TextFormat("Defense: %s", defenseStatus), panelX + 12, panelY + 62, 12, defenseColor);
+    }
+    
+    DrawText("Press R to reset/new game", panelX + 12, panelY + 102, 10, (Color){125, 98, 72, 200});
+}
+
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight) {
     const char* modeNames[] = {"Hut", "Gatherer", "Campfire", "Road", "Mine", "Workshop", "Tavern", "Smelter"};
     const char* modeName = (mode >= 0 && mode < 8) ? modeNames[mode] : "Unknown";

@@ -30,6 +30,7 @@ void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode);
 
 // Main UI panels
 void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth);
+void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalworking, float metalResearch, int defense, float defenseResearch, Age age, int screenWidth, int screenHeight);
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight);
 void DrawBuildMenuBar(void);
 

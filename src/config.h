@@ -60,4 +60,18 @@
 #define WINTER_FOOD_PRODUCTION_PENALTY 0.5f
 #define WINTER_STABILITY_PENALTY 5.0f
 
+// Villager needs
+#define VILLAGER_HUNGER_TICK_RATE 5.0f   // Hunger increases per tick
+#define VILLAGER_HUNGER_CRITICAL 80.0f   // Stop working if hunger > this
+#define VILLAGER_EAT_RECOVERY 30.0f      // Eating reduces hunger to 0
+#define VILLAGER_ENERGY_TICK_RATE 3.0f   // Energy decreases per tick
+#define VILLAGER_ENERGY_CRITICAL 20.0f   // Return to hut if energy < this
+#define VILLAGER_REST_RECOVERY 60.0f     // Resting fully restores energy
+
+// Medieval Age victory
+#define MEDIEVAL_AGE_POPULATION 60
+#define MEDIEVAL_AGE_STABILITY 90.0f
+#define MEDIEVAL_AGE_BARRACKS_COUNT 2
+#define MEDIEVAL_AGE_MILITIA_BONUS 5.0f  // Stability bonus per militia
+
 #endif // CONFIG_H

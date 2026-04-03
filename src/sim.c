@@ -8,7 +8,7 @@
 const char *SAVE_FILE = "kingdom_builder_save.dat";
 
 // Building definitions table - single source of truth for all building properties
-const BuildingDef BuildingDefs[8] = {
+const BuildingDef BuildingDefs[9] = {
     [BUILD_HUT] = {
         .name = "Hut",
         .description = "Housing for up to 2 villagers",
@@ -72,6 +72,14 @@ const BuildingDef BuildingDefs[8] = {
         .stoneCost = 6,
         .metalCost = 0,
         .requiredAge = AGE_BRONZE
+    },
+    [BUILD_BARRACKS] = {
+        .name = "Barracks",
+        .description = "Trains militia defenders, employs 1 villager",
+        .woodCost = 8,
+        .stoneCost = 4,
+        .metalCost = 2,
+        .requiredAge = AGE_MEDIEVAL
     }
 };
 
@@ -283,6 +291,20 @@ void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
             villagers[i].state = VILLAGER_HOME;
             villagers[i].animBobOffset = 0.0f;
             villagers[i].animBobTimer = 0.0f;
+            villagers[i].lastEatTime = 0.0f;
+            villagers[i].lastRestTime = 0.0f;
+            villagers[i].hunger = 0.0f;
+            villagers[i].energy = 100.0f;
+            villagers[i].type = GetRandomValue(0, 3);  // Random type: 0-3
+            villagers[i].speed = 1.35f;
+            
+            // Adjust speed based on type
+            if (villagers[i].type == VILLAGER_TYPE_FARMER) {
+                villagers[i].speed = 1.2f;  // Farmers slower but hardier
+            } else if (villagers[i].type == VILLAGER_TYPE_SCHOLAR) {
+                villagers[i].speed = 1.5f;  // Scholars faster and efficient
+            }
+            
             return;
         }
     }
@@ -327,6 +349,39 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP
             continue;
         }
 
+        // Update hunger and energy (tick-based accumulation)
+        villagers[i].lastEatTime += dt;
+        villagers[i].lastRestTime += dt;
+        villagers[i].hunger += dt * VILLAGER_HUNGER_TICK_RATE;
+        villagers[i].energy -= dt * VILLAGER_ENERGY_TICK_RATE;
+        
+        // Clamp to 0-100
+        if (villagers[i].hunger > 100.0f) villagers[i].hunger = 100.0f;
+        if (villagers[i].energy < 0.0f) villagers[i].energy = 0.0f;
+        
+        // If very hungry or exhausted, prioritize those needs
+        if (villagers[i].hunger > VILLAGER_HUNGER_CRITICAL) {
+            // Need to eat - travel to campfire
+            if (villagers[i].state != VILLAGER_TRAVEL_EAT && villagers[i].state != VILLAGER_EAT) {
+                villagers[i].state = VILLAGER_TRAVEL_EAT;
+                villagers[i].targetX = (float)villagers[i].homeX + 0.5f;
+                villagers[i].targetY = (float)villagers[i].homeY + 0.5f;
+                villagers[i].hasJob = false;
+                villagers[i].timer = 0.0f;
+            }
+        }
+        
+        if (villagers[i].energy < VILLAGER_ENERGY_CRITICAL) {
+            // Need rest - go to hut
+            if (villagers[i].state != VILLAGER_TRAVEL_REST && villagers[i].state != VILLAGER_REST) {
+                villagers[i].state = VILLAGER_TRAVEL_REST;
+                villagers[i].targetX = (float)villagers[i].homeX + 0.5f;
+                villagers[i].targetY = (float)villagers[i].homeY + 0.5f;
+                villagers[i].hasJob = false;
+                villagers[i].timer = 0.0f;
+            }
+        }
+
         float dx = villagers[i].targetX - villagers[i].x;
         float dy = villagers[i].targetY - villagers[i].y;
         float dist = sqrtf(dx * dx + dy * dy);
@@ -344,6 +399,42 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP
                 float moveY = dy / dist * step;
                 villagers[i].x += moveX;
                 villagers[i].y += moveY;
+            }
+        }
+
+        // Handle eating at campfire
+        if (villagers[i].state == VILLAGER_TRAVEL_EAT) {
+            float campDx = villagers[i].targetX - villagers[i].x;
+            float campDy = villagers[i].targetY - villagers[i].y;
+            if ((campDx * campDx + campDy * campDy) <= 0.01f) {
+                villagers[i].state = VILLAGER_EAT;
+                villagers[i].timer = 1.5f;
+            }
+        } else if (villagers[i].state == VILLAGER_EAT) {
+            villagers[i].timer -= dt;
+            if (villagers[i].timer <= 0.0f) {
+                villagers[i].hunger = 0.0f;
+                villagers[i].lastEatTime = 0.0f;
+                villagers[i].state = VILLAGER_HOME;
+                villagers[i].timer = 0.5f;
+            }
+        }
+        
+        // Handle resting at hut
+        if (villagers[i].state == VILLAGER_TRAVEL_REST) {
+            float hutDx = villagers[i].targetX - villagers[i].x;
+            float hutDy = villagers[i].targetY - villagers[i].y;
+            if ((hutDx * hutDx + hutDy * hutDy) <= 0.01f) {
+                villagers[i].state = VILLAGER_REST;
+                villagers[i].timer = 2.0f;
+            }
+        } else if (villagers[i].state == VILLAGER_REST) {
+            villagers[i].timer -= dt;
+            if (villagers[i].timer <= 0.0f) {
+                villagers[i].energy = 100.0f;
+                villagers[i].lastRestTime = 0.0f;
+                villagers[i].state = VILLAGER_HOME;
+                villagers[i].timer = 0.5f;
             }
         }
 
@@ -405,6 +496,27 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP
     }
 }
 
+int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource resources[MAX_HARVESTABLE]) {
+    int assignedCount = 0;
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (!villagers[i].active || villagers[i].hasJob) continue;
+        
+        int resourceX, resourceY;
+        if (FindNearestResource(villagers[i].x, villagers[i].y, resources, 15, &resourceX, &resourceY) >= 0) {
+            villagers[i].hasJob = true;
+            villagers[i].jobX = resourceX;
+            villagers[i].jobY = resourceY;
+            villagers[i].targetX = (float)resourceX;
+            villagers[i].targetY = (float)resourceY;
+            villagers[i].state = VILLAGER_TRAVEL_HARVEST;
+            villagers[i].timer = 0.0f;
+            villagers[i].isCarrying = false;
+            assignedCount++;
+        }
+    }
+    return assignedCount;
+}
+
 // A* Pathfinding implementation
 static int Heuristic(int x, int y, int targetX, int targetY) {
     int dx = x - targetX;
@@ -426,8 +538,116 @@ Path FindPath(int startX, int startY, int endX, int endY,
               bool workshops[MAP_W][MAP_H], bool roads[MAP_W][MAP_H]) {
     Path result = {0};
     
-    // Simple straight-line path for now, as true A* needs dynamic arrays
-    // This provides foundation for future A* implementation
+    if (startX == endX && startY == endY) {
+        return result;
+    }
+    
+    // A* pathfinding with proper parent tracking
+    typedef struct {
+        int x, y;
+        float g, h, f;
+    } AStarNode;
+    
+    #define ASTAR_MAX_NODES (MAP_W * MAP_H)
+    AStarNode open[ASTAR_MAX_NODES];
+    int parent[MAP_W * MAP_H];  // Flattened parent tracking
+    float openG[ASTAR_MAX_NODES];
+    bool inOpen[MAP_W][MAP_H] = {0};
+    bool closed[MAP_W][MAP_H] = {0};
+    int openCount = 0;
+    
+    // Initialize parent array
+    for (int i = 0; i < MAP_W * MAP_H; i++) parent[i] = -1;
+    
+    // Add start
+    open[0].x = startX;
+    open[0].y = startY;
+    open[0].g = 0;
+    open[0].h = abs(endX - startX) + abs(endY - startY);
+    open[0].f = open[0].h;
+    inOpen[startY][startX] = true;
+    openCount = 1;
+    
+    while (openCount > 0) {
+        // Find lowest f in open set
+        int current = 0;
+        for (int i = 1; i < openCount; i++) {
+            if (open[i].f < open[current].f) current = i;
+        }
+        
+        AStarNode node = open[current];
+        
+        if (node.x == endX && node.y == endY) {
+            // Reconstruct path backwards
+            PathNode path[MAP_W * MAP_H];
+            int pathLen = 0;
+            int cx = endX, cy = endY;
+            
+            while (cx != -1 && cy != -1) {
+                path[pathLen].x = cx;
+                path[pathLen].y = cy;
+                pathLen++;
+                int idx = cy * MAP_W + cx;
+                int p = parent[idx];
+                if (p == -1) break;
+                cx = p % MAP_W;
+                cy = p / MAP_W;
+            }
+            
+            // Reverse path
+            result.length = pathLen;
+            for (int i = 0; i < pathLen; i++) {
+                result.path[i] = path[pathLen - 1 - i];
+            }
+            return result;
+        }
+        
+        closed[node.y][node.x] = true;
+        inOpen[node.y][node.x] = false;
+        open[current] = open[--openCount];
+        
+        // Check neighbors
+        int dx[] = {0, 1, 0, -1};
+        int dy[] = {1, 0, -1, 0};
+        
+        for (int d = 0; d < 4; d++) {
+            int nx = node.x + dx[d];
+            int ny = node.y + dy[d];
+            
+            if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+            if (closed[ny][nx]) continue;
+            if (huts[nx][ny] || gatherers[nx][ny] || campfires[nx][ny] || 
+                mines[nx][ny] || workshops[nx][ny]) continue;
+            
+            float cost = roads[nx][ny] ? 0.67f : 1.0f;
+            float newG = node.g + cost;
+            float h = abs(endX - nx) + abs(endY - ny);
+            
+            int nidx = ny * MAP_W + nx;
+            if (inOpen[ny][nx]) {
+                // Update if better
+                for (int i = 0; i < openCount; i++) {
+                    if (open[i].x == nx && open[i].y == ny && newG < open[i].g) {
+                        open[i].g = newG;
+                        open[i].f = newG + h;
+                        parent[nidx] = node.y * MAP_W + node.x;
+                        break;
+                    }
+                }
+            } else if (openCount < ASTAR_MAX_NODES) {
+                open[openCount].x = nx;
+                open[openCount].y = ny;
+                open[openCount].g = newG;
+                open[openCount].h = h;
+                open[openCount].f = newG + h;
+                inOpen[ny][nx] = true;
+                parent[nidx] = node.y * MAP_W + node.x;
+                openCount++;
+            }
+        }
+    }
+    
+    // Fallback to straight line if no path found
     int dx = (endX > startX) - (endX < startX);
     int dy = (endY > startY) - (endY < startY);
     
@@ -436,7 +656,6 @@ Path FindPath(int startX, int startY, int endX, int endY,
         result.path[result.length].x = x;
         result.path[result.length].y = y;
         result.length++;
-        
         if (x != endX) x += dx;
         if (y != endY) y += dy;
     }
