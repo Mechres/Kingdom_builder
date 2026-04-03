@@ -29,7 +29,7 @@ BuildMenuButtons InitializeBuildMenuButtons(void);
 void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode);
 
 // Main UI panels
-void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, int screenWidth);
+void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth);
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight);
 void DrawBuildMenuBar(void);
 

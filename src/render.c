@@ -1,6 +1,55 @@
 #include "render.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
+
+void InitializeFloatingTexts(FloatingTextSystem *fts) {
+    for (int i = 0; i < MAX_FLOATING_TEXTS; i++) {
+        fts->texts[i].active = false;
+    }
+}
+
+void UpdateFloatingTexts(FloatingTextSystem *fts, float dt) {
+    for (int i = 0; i < MAX_FLOATING_TEXTS; i++) {
+        if (!fts->texts[i].active) continue;
+        
+        fts->texts[i].lifetime -= dt;
+        fts->texts[i].y += fts->texts[i].vy * dt;
+        
+        if (fts->texts[i].lifetime <= 0.0f) {
+            fts->texts[i].active = false;
+        }
+    }
+}
+
+void DrawFloatingTexts(FloatingTextSystem *fts, float zoom, Vec2 camOffset) {
+    for (int i = 0; i < MAX_FLOATING_TEXTS; i++) {
+        if (!fts->texts[i].active) continue;
+        
+        Vec2 screenPos = GridToScreen((int)fts->texts[i].x, (int)fts->texts[i].y, zoom, camOffset);
+        float alpha = (fts->texts[i].lifetime / fts->texts[i].maxLifetime) * 255.0f;
+        Color textColor = fts->texts[i].color;
+        textColor.a = (unsigned char)alpha;
+        
+        DrawText(fts->texts[i].text, (int)screenPos.x - 20, (int)screenPos.y, 16, textColor);
+    }
+}
+
+void EmitFloatingText(FloatingTextSystem *fts, float worldX, float worldY, const char *text, Color color) {
+    for (int i = 0; i < MAX_FLOATING_TEXTS; i++) {
+        if (fts->texts[i].active) continue;
+        
+        fts->texts[i].active = true;
+        fts->texts[i].x = worldX;
+        fts->texts[i].y = worldY;
+        fts->texts[i].vy = -40.0f;
+        fts->texts[i].lifetime = 1.5f;
+        fts->texts[i].maxLifetime = 1.5f;
+        fts->texts[i].color = color;
+        snprintf(fts->texts[i].text, sizeof(fts->texts[i].text), "%s", text);
+        return;
+    }
+}
 
 Vec2 GridToScreen(int gx, int gy, float zoom, Vec2 camOffset) {
     Vec2 p = {0};
@@ -9,6 +58,43 @@ Vec2 GridToScreen(int gx, int gy, float zoom, Vec2 camOffset) {
     p.x = (isoX + camOffset.x) * zoom;
     p.y = (isoY + camOffset.y) * zoom;
     return p;
+}
+
+void InitializePlacementAnims(PlacementAnimSystem *pas) {
+    for (int i = 0; i < MAX_PLACEMENT_ANIMS; i++) {
+        pas->anims[i].active = false;
+    }
+}
+
+void UpdatePlacementAnims(PlacementAnimSystem *pas, float dt) {
+    for (int i = 0; i < MAX_PLACEMENT_ANIMS; i++) {
+        if (!pas->anims[i].active) continue;
+        pas->anims[i].scaleTimer -= dt;
+        if (pas->anims[i].scaleTimer <= 0.0f) {
+            pas->anims[i].active = false;
+        }
+    }
+}
+
+float GetPlacementAnimScale(PlacementAnimSystem *pas, int x, int y) {
+    for (int i = 0; i < MAX_PLACEMENT_ANIMS; i++) {
+        if (!pas->anims[i].active || pas->anims[i].x != x || pas->anims[i].y != y) continue;
+        float progress = 1.0f - (pas->anims[i].scaleTimer / pas->anims[i].maxScaleTime);
+        return 0.5f + (progress * 0.5f);
+    }
+    return 1.0f;
+}
+
+void RegisterPlacementAnim(PlacementAnimSystem *pas, int x, int y) {
+    for (int i = 0; i < MAX_PLACEMENT_ANIMS; i++) {
+        if (pas->anims[i].active) continue;
+        pas->anims[i].active = true;
+        pas->anims[i].x = x;
+        pas->anims[i].y = y;
+        pas->anims[i].scaleTimer = 0.3f;
+        pas->anims[i].maxScaleTime = 0.3f;
+        return;
+    }
 }
 
 Vector2 ScreenToGrid(float sx, float sy, float zoom, Vec2 camOffset) {
@@ -246,4 +332,57 @@ AnchorRect GetAnchoredRect(AnchorType anchor, float offsetX, float offsetY, floa
     }
     
     return rect;
+}
+
+void InitializeTextureCache(TextureCache *cache) {
+    cache->hut = LoadTexture("assets/sprites/hut.png");
+    cache->gatherer = LoadTexture("assets/sprites/gatherer.png");
+    cache->campfire = LoadTexture("assets/sprites/campfire.png");
+    cache->road = LoadTexture("assets/sprites/road.png");
+    cache->mine = LoadTexture("assets/sprites/mine.png");
+    cache->workshop = LoadTexture("assets/sprites/workshop.png");
+    cache->smelter = LoadTexture("assets/sprites/smelter.png");
+    cache->tavern = LoadTexture("assets/sprites/tavern.png");
+    cache->tree = LoadTexture("assets/sprites/tree.png");
+    cache->rock = LoadTexture("assets/sprites/rock.png");
+    cache->villager = LoadTexture("assets/sprites/villager.png");
+    cache->loaded = true;
+}
+
+void UnloadTextureCache(TextureCache *cache) {
+    if (!cache->loaded) return;
+    UnloadTexture(cache->hut);
+    UnloadTexture(cache->gatherer);
+    UnloadTexture(cache->campfire);
+    UnloadTexture(cache->road);
+    UnloadTexture(cache->mine);
+    UnloadTexture(cache->workshop);
+    UnloadTexture(cache->smelter);
+    UnloadTexture(cache->tavern);
+    UnloadTexture(cache->tree);
+    UnloadTexture(cache->rock);
+    UnloadTexture(cache->villager);
+    cache->loaded = false;
+}
+
+void DrawSpriteRaw(Texture2D *sprite, float screenX, float screenY, float width, float height, float scale) {
+    if (sprite == NULL || sprite->id == 0) return;
+    
+    width *= scale;
+    height *= scale;
+    Rectangle source = {0, 0, (float)sprite->width, (float)sprite->height};
+    Rectangle dest = {screenX - width * 0.5f, screenY - height, width, height};
+    Vector2 origin = {0, 0};
+    
+    DrawTexturePro(*sprite, source, dest, origin, 0.0f, WHITE);
+}
+
+void DrawSpriteAtGrid(TextureCache *cache, Texture2D *sprite, int gx, int gy, float zoom, Vec2 camOffset, float scale) {
+    if (sprite == NULL || sprite->id == 0) return;
+    
+    Vec2 p = GridToScreen(gx, gy, zoom, camOffset);
+    float tw = TILE_W * zoom;
+    float th = TILE_H * zoom;
+    
+    DrawSpriteRaw(sprite, p.x, p.y, tw * 0.35f, th * 0.65f, scale);
 }

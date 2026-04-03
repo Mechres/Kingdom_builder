@@ -33,6 +33,13 @@ typedef enum {
 } Age;
 
 typedef enum {
+    SEASON_SPRING = 0,
+    SEASON_SUMMER = 1,
+    SEASON_FALL = 2,
+    SEASON_WINTER = 3
+} Season;
+
+typedef enum {
     PLACE_OK = 0,
     PLACE_BLOCKED_BUILDING = 1,
     PLACE_BLOCKED_VILLAGER = 2,

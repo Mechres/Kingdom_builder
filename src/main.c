@@ -2,6 +2,7 @@
 #include "sim.h"
 #include "render.h"
 #include "ui.h"
+#include "config.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -33,6 +34,8 @@ int main(void) {
     int metal = 0;
     int tickCount = 0;
     float tickAccumulator = 0.0f;
+    float seasonTimer = 0.0f;
+    Season currentSeason = SEASON_SPRING;
     char statusMessage[96] = "Place huts to grow your settlement.";
     float statusTimer = 0.0f;
     bool isStarving = false;
@@ -49,6 +52,12 @@ int main(void) {
     InitializeDragPlacement(&dragState);
     GameSettings settings = {0};
     InitializeGameSettings(&settings);
+    FloatingTextSystem floatingTexts = {0};
+    InitializeFloatingTexts(&floatingTexts);
+    PlacementAnimSystem placementAnims = {0};
+    InitializePlacementAnims(&placementAnims);
+    TextureCache textures = {0};
+    InitializeTextureCache(&textures);
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
@@ -106,6 +115,12 @@ int main(void) {
                 statusMessage[0] = '\0';
             }
         }
+        
+        // Update floating text effects
+        UpdateFloatingTexts(&floatingTexts, dt);
+        
+        // Update placement animations
+        UpdatePlacementAnims(&placementAnims, dt);
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
@@ -208,19 +223,19 @@ int main(void) {
             menuTipBody = "Cost: 4 wood, 2 stone | Houses 2 villagers";
         } else if (CheckCollisionPointRec(mouse, gathererButton)) {
             menuTipTitle = "Gatherer Hut";
-            menuTipBody = "Cost: 3 wood, 1 stone | Produces food with workers";
+            menuTipBody = "Cost: 3 wood, 1 stone | +3 food/worker/tick";
         } else if (CheckCollisionPointRec(mouse, campfireButton)) {
             menuTipTitle = "Campfire";
-            menuTipBody = "Cost: 6 wood, 3 stone | +1 food/tick and +30 storage";
+            menuTipBody = "Cost: 6 wood, 3 stone | +1 food/tick | +30 storage";
         } else if (CheckCollisionPointRec(mouse, roadButton)) {
             menuTipTitle = "Road";
-            menuTipBody = "Cost: 1 wood | Path tile for city planning";
+            menuTipBody = "Cost: 1 wood | 1.5x villager speed";
         } else if (CheckCollisionPointRec(mouse, mineButton)) {
             menuTipTitle = "Mine";
-            menuTipBody = "Bronze+ | Cost: 4 wood, 4 stone | Produces metal";
+            menuTipBody = "Bronze+ | Cost: 4 wood, 4 stone | +2 metal/tick";
         } else if (CheckCollisionPointRec(mouse, workshopButton)) {
             menuTipTitle = "Workshop";
-            menuTipBody = "Iron+ | Cost: 5 wood, 3 stone, 4 metal | Boosts stability";
+            menuTipBody = "Iron+ | Cost: 5 wood, 3 stone, 4 metal | +4 stability";
         }
 
         if (!showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -268,6 +283,9 @@ int main(void) {
                         wood -= HUT_WOOD_COST;
                         stone -= HUT_STONE_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-4 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-2 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built hut: -%d wood, -%d stone", HUT_WOOD_COST, HUT_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -280,6 +298,9 @@ int main(void) {
                         wood -= GATHERER_WOOD_COST;
                         stone -= GATHERER_STONE_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-4 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-2 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built gatherer hut: -%d wood, -%d stone", GATHERER_WOOD_COST, GATHERER_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -292,6 +313,9 @@ int main(void) {
                         wood -= CAMPFIRE_WOOD_COST;
                         stone -= CAMPFIRE_STONE_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-3 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-1 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built campfire: -%d wood, -%d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -303,6 +327,8 @@ int main(void) {
                         roads[gx][gy] = true;
                         wood -= ROAD_WOOD_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-1 Wood", RED);
                         snprintf(statusMessage, sizeof(statusMessage), "Built road: -%d wood", ROAD_WOOD_COST);
                         statusTimer = 1.7f;
                     } else {
@@ -318,6 +344,9 @@ int main(void) {
                         wood -= MINE_WOOD_COST;
                         stone -= MINE_STONE_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built mine: -%d wood, -%d stone", MINE_WOOD_COST, MINE_STONE_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -334,6 +363,10 @@ int main(void) {
                         stone -= WORKSHOP_STONE_COST;
                         metal -= WORKSHOP_METAL_COST;
                         PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-2 Metal", (Color){200, 200, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built workshop: -%d wood, -%d stone, -%d metal", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
                         statusTimer = 2.0f;
                     } else {
@@ -446,6 +479,8 @@ int main(void) {
             metal = 0;
             tickCount = 0;
             tickAccumulator = 0.0f;
+            seasonTimer = 0.0f;
+            currentSeason = SEASON_SPRING;
             currentAge = AGE_STONE;
             canAdvance = false;
             showAgeUpScreen = false;
@@ -471,6 +506,8 @@ int main(void) {
                 statusTimer = 2.0f;
                 tickCount = 0;
                 tickAccumulator = 0.0f;
+                seasonTimer = 0.0f;
+                currentSeason = SEASON_SPRING;
             } else {
                 snprintf(statusMessage, sizeof(statusMessage), "No save file found");
                 statusTimer = 2.0f;
@@ -492,6 +529,14 @@ int main(void) {
 
         if (!showAgeUpScreen) {
             tickAccumulator += dt;
+            seasonTimer += dt;
+            if (seasonTimer >= SEASON_DURATION) {
+                seasonTimer -= SEASON_DURATION;
+                currentSeason = (currentSeason + 1) % 4;
+                const char* seasonNames[] = {"Spring", "Summer", "Fall", "Winter"};
+                snprintf(statusMessage, sizeof(statusMessage), "Season changed: %s begins!", seasonNames[currentSeason]);
+                statusTimer = 3.0f;
+            }
         }
         while (!showAgeUpScreen && tickAccumulator >= 1.0f) {
             tickAccumulator -= 1.0f;
@@ -507,8 +552,11 @@ int main(void) {
                 stone += 1;
             }
 
-            food += workingGatherers * 3;
-            food += campfireCount;
+            int foodProduction = workingGatherers * 3 + campfireCount;
+            if (currentSeason == SEASON_WINTER) {
+                foodProduction = (int)(foodProduction * WINTER_FOOD_PRODUCTION_PENALTY);
+            }
+            food += foodProduction;
             metal += mineCount * 2;
 
             if (currentAge >= AGE_IRON) {
@@ -580,6 +628,11 @@ int main(void) {
                 targetStability += workshopCount * 4.0f;
             }
             
+            // Winter penalty: harder times when snow falls
+            if (currentSeason == SEASON_WINTER) {
+                targetStability -= WINTER_STABILITY_PENALTY;
+            }
+            
             // Clamp to 0-100 and smooth transitions
             if (targetStability > 100.0f) targetStability = 100.0f;
             if (targetStability < 0.0f) targetStability = 0.0f;
@@ -624,6 +677,14 @@ int main(void) {
 
             if (food <= 0) {
                 food = 0;
+            }
+
+            // Stability penalties: when stability is very low, production suffers
+            if (stability < 20.0f) {
+                wood = (int)(wood * 0.8f);
+                metal = (int)(metal * 0.8f);
+            } else if (stability < 40.0f) {
+                wood = (int)(wood * 0.9f);
             }
         }
 
@@ -671,44 +732,20 @@ int main(void) {
                 }
 
                 if (huts[x][y]) {
-                    float hutW = tw * 0.35f;
-                    float hutH = th * 0.65f;
-                    Rectangle hut = {
-                        p.x - hutW * 0.5f,
-                        p.y - hutH,
-                        hutW,
-                        hutH
-                    };
-                    DrawRectangleRounded(hut, 0.2f, 4, (Color){181, 118, 72, 255});
-                    DrawRectangleLinesEx(hut, 2.0f, (Color){96, 61, 33, 255});
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.hut, x, y, zoom, camOffset, scale);
                 } else if (gatherers[x][y]) {
-                    float hutW = tw * 0.35f;
-                    float hutH = th * 0.65f;
-                    Rectangle hut = {
-                        p.x - hutW * 0.5f,
-                        p.y - hutH,
-                        hutW,
-                        hutH
-                    };
-                    DrawRectangleRounded(hut, 0.2f, 4, (Color){91, 140, 83, 255});
-                    DrawRectangleLinesEx(hut, 2.0f, (Color){56, 88, 52, 255});
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.gatherer, x, y, zoom, camOffset, scale);
                 } else if (campfires[x][y]) {
-                    Vector2 fireCenter = {p.x, p.y - th * 0.15f};
-                    DrawCircleV(fireCenter, tw * 0.14f, (Color){194, 97, 53, 255});
-                    DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.14f, (Color){98, 47, 26, 255});
-                    DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.06f, (Color){255, 214, 120, 255});
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.campfire, x, y, zoom, camOffset, scale);
                 } else if (mines[x][y]) {
-                    Rectangle mineBody = {p.x - tw * 0.16f, p.y - th * 0.60f, tw * 0.32f, th * 0.55f};
-                    DrawRectangleRounded(mineBody, 0.15f, 4, (Color){115, 121, 133, 255});
-                    DrawRectangleLinesEx(mineBody, 2.0f, (Color){78, 82, 92, 255});
-                    DrawCircleV((Vector2){p.x - tw * 0.06f, p.y - th * 0.40f}, 3.0f * zoom, (Color){200, 214, 255, 255});
-                    DrawCircleV((Vector2){p.x + tw * 0.05f, p.y - th * 0.48f}, 2.5f * zoom, (Color){165, 198, 255, 255});
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.mine, x, y, zoom, camOffset, scale);
                 } else if (workshops[x][y]) {
-                    Rectangle workshopBody = {p.x - tw * 0.17f, p.y - th * 0.62f, tw * 0.34f, th * 0.58f};
-                    DrawRectangleRounded(workshopBody, 0.15f, 4, (Color){186, 161, 83, 255});
-                    DrawRectangleLinesEx(workshopBody, 2.0f, (Color){112, 92, 46, 255});
-                    DrawCircleV((Vector2){p.x - tw * 0.05f, p.y - th * 0.42f}, 3.0f * zoom, (Color){255, 241, 170, 255});
-                    DrawCircleV((Vector2){p.x + tw * 0.05f, p.y - th * 0.50f}, 2.5f * zoom, (Color){214, 186, 92, 255});
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
                 }
             }
         }
@@ -781,7 +818,7 @@ int main(void) {
         }
 
         // Draw main UI panels
-        DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, SCREEN_WIDTH);
+        DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, currentSeason, SCREEN_WIDTH);
         
         // Draw build menu buttons
         BuildMenuButtons buildButtons = InitializeBuildMenuButtons();
@@ -816,6 +853,9 @@ int main(void) {
         // Draw tile tooltip (hover info)
         DrawTileTooltip(showTileTip ? tileTip : NULL, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
         
+        // Draw floating text effects
+        DrawFloatingTexts(&floatingTexts, zoom, camOffset);
+        
         // Draw starvation warning
         DrawStarvationWarning(isStarving, food == 0, food, villagerCount, SCREEN_HEIGHT, SCREEN_WIDTH);
         
@@ -831,6 +871,7 @@ int main(void) {
         EndDrawing();
     }
 
+    UnloadTextureCache(&textures);
     CloseWindow();
     return 0;
 }

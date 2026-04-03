@@ -44,8 +44,10 @@ void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
     DrawText("6 Work", 582, 155, 18, WHITE);
 }
 
-void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, int screenWidth) {
+void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth) {
     const char *ageName = (age == AGE_STONE) ? "Stone" : (age == AGE_BRONZE) ? "Bronze" : "Iron";
+    const char *seasonName = (season == SEASON_SPRING) ? "Spring" : (season == SEASON_SUMMER) ? "Summer" : (season == SEASON_FALL) ? "Fall" : "Winter";
+    Color seasonColor = (season == SEASON_WINTER) ? (Color){100, 150, 200, 255} : (Color){82, 66, 51, 255};
     
     DrawRectangle(16, 16, 680, 232, (Color){255, 251, 242, 220});
     DrawRectangleLines(16, 16, 680, 232, (Color){125, 98, 72, 255});
@@ -61,7 +63,7 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     DrawRectangle(368, 118, (int)stabilityPercent, 12, stabilityColor);
     DrawText(TextFormat("%.0f%%", stability), 575, 116, 14, (Color){82, 66, 51, 255});
     
-    DrawText(TextFormat("Age: %s", ageName), 392, 116, 14, (Color){82, 66, 51, 255});
+    DrawText(TextFormat("Age: %s | Season: %s", ageName, seasonName), 392, 116, 14, seasonColor);
     DrawText("Press 'S' for settings | 'E'/'Q' to zoom | 'H' for help", 28, 180, 12, (Color){125, 98, 72, 255});
 }
 
