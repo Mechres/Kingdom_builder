@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "sim.h"
 #include "render.h"
+#include "ui.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -44,6 +45,10 @@ int main(void) {
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
+    DragPlacementState dragState = {0};
+    InitializeDragPlacement(&dragState);
+    GameSettings settings = {0};
+    InitializeGameSettings(&settings);
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
@@ -58,6 +63,11 @@ int main(void) {
         if (!showAgeUpScreen && IsKeyDown(KEY_Q)) zoom -= 1.2f * dt;
         if (zoom < 0.35f) zoom = 0.35f;
         if (zoom > 2.5f) zoom = 2.5f;
+        
+        // Settings menu toggle
+        if (!showAgeUpScreen && IsKeyPressed(KEY_S)) {
+            settings.showSettingsMenu = !settings.showSettingsMenu;
+        }
 
         if (!showAgeUpScreen && IsKeyPressed(KEY_ONE)) {
             buildMode = BUILD_HUT;
@@ -105,7 +115,11 @@ int main(void) {
         Rectangle roadButton = {374.0f, 150.0f, 88.0f, 28.0f};
         Rectangle mineButton = {470.0f, 150.0f, 76.0f, 28.0f};
         Rectangle workshopButton = {554.0f, 150.0f, 112.0f, 28.0f};
-        Rectangle ageContinueButton = {SCREEN_WIDTH * 0.5f - 90.0f, SCREEN_HEIGHT * 0.5f + 66.0f, 180.0f, 40.0f};
+        
+        // Use anchored positioning for responsive layout
+        AnchorRect ageContinueAnchor = GetAnchoredRect(ANCHOR_CENTER, 0, 66.0f, 180.0f, 40.0f, SCREEN_WIDTH, SCREEN_HEIGHT);
+        Rectangle ageContinueButton = {ageContinueAnchor.x, ageContinueAnchor.y, ageContinueAnchor.width, ageContinueAnchor.height};
+        
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
         bool clickedBuildMenu = false;
@@ -117,6 +131,10 @@ int main(void) {
         PlaceRuleResult hoverRule = PLACE_OK;
         bool showTileTip = false;
         char tileTip[128] = "";
+        
+        // Update drag state for multi-tile placement preview
+        bool isMouseDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        UpdateDragPlacement(&dragState, (int)hovered.x, (int)hovered.y, isMouseDown);
 
         if (inBounds) {
             hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, mines, workshops, villagers);
@@ -469,7 +487,7 @@ int main(void) {
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
 
         if (!showAgeUpScreen) {
-            UpdateVillagers(villagers, dt);
+            UpdateVillagers(villagers, dt, roads);
         }
 
         if (!showAgeUpScreen) {
@@ -762,159 +780,53 @@ int main(void) {
             DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
         }
 
-        DrawRectangle(16, 16, 680, 232, (Color){255, 251, 242, 220});
-        DrawRectangleLines(16, 16, 680, 232, (Color){125, 98, 72, 255});
-        DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-        DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | 4 Road | 5 Mine | 6 Workshop | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d   Metal: %d/%d", food, storageCap, wood, storageCap, stone, storageCap, metal, storageCap), 28, 88, 16, (Color){82, 66, 51, 255});
-
-        float stabilityBarWidth = 220.0f;
-        float stabilityBarFill = (stability / 100.0f) * stabilityBarWidth;
-        DrawRectangle(28, 118, (int)stabilityBarWidth, 12, (Color){200, 200, 200, 255});
-        if (stability > 66.0f) {
-            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){100, 180, 100, 255});
-        } else if (stability > 33.0f) {
-            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){200, 180, 80, 255});
-        } else {
-            DrawRectangle(28, 118, (int)stabilityBarFill, 12, (Color){200, 100, 80, 255});
-        }
-        DrawRectangleLines(28, 118, (int)stabilityBarWidth, 12, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Stability: %.0f%%", stability), 258, 116, 14, (Color){82, 66, 51, 255});
-
-        Color hutButtonFill = (buildMode == BUILD_HUT) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-        Color gathererButtonFill = (buildMode == BUILD_GATHERER) ? (Color){91, 140, 83, 255} : (Color){220, 206, 184, 255};
-        Color campfireButtonFill = (buildMode == BUILD_CAMPFIRE) ? (Color){194, 97, 53, 255} : (Color){220, 206, 184, 255};
-        Color roadButtonFill = (buildMode == BUILD_ROAD) ? (Color){142, 124, 102, 255} : (Color){220, 206, 184, 255};
-        Color mineButtonFill = (buildMode == BUILD_MINE) ? (Color){115, 121, 133, 255} : (Color){220, 206, 184, 255};
-        Color workshopButtonFill = (buildMode == BUILD_WORKSHOP) ? (Color){186, 161, 83, 255} : (Color){220, 206, 184, 255};
-
-        DrawRectangleRounded(hutButton, 0.2f, 6, hutButtonFill);
-        DrawRectangleRounded(gathererButton, 0.2f, 6, gathererButtonFill);
-        DrawRectangleRounded(campfireButton, 0.2f, 6, campfireButtonFill);
-        DrawRectangleRounded(roadButton, 0.2f, 6, roadButtonFill);
-        DrawRectangleRounded(mineButton, 0.2f, 6, mineButtonFill);
-        DrawRectangleRounded(workshopButton, 0.2f, 6, workshopButtonFill);
-        DrawRectangleRoundedLines(hutButton, 0.2f, 6, (Color){96, 61, 33, 255});
-        DrawRectangleRoundedLines(gathererButton, 0.2f, 6, (Color){56, 88, 52, 255});
-        DrawRectangleRoundedLines(campfireButton, 0.2f, 6, (Color){98, 47, 26, 255});
-        DrawRectangleRoundedLines(roadButton, 0.2f, 6, (Color){90, 74, 58, 255});
-        DrawRectangleRoundedLines(mineButton, 0.2f, 6, (Color){78, 82, 92, 255});
-        DrawRectangleRoundedLines(workshopButton, 0.2f, 6, (Color){120, 108, 62, 255});
-        DrawText("1 Hut", 52, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("2 Gather", 148, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("3 Fire", 286, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("4 Road", 386, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("5 Mine", 480, 155, 18, (Color){67, 49, 35, 255});
-        DrawText("6 Work", 576, 155, 18, (Color){67, 49, 35, 255});
-
-        if (menuTipTitle != NULL && menuTipBody != NULL) {
-            DrawRectangle(560, 56, 430, 58, (Color){255, 251, 242, 230});
-            DrawRectangleLines(560, 56, 430, 58, (Color){125, 98, 72, 255});
-            DrawText(menuTipTitle, 572, 64, 18, (Color){67, 49, 35, 255});
-            DrawText(menuTipBody, 572, 86, 14, (Color){82, 66, 51, 255});
-        }
-
-        const char *ageName = (currentAge == AGE_STONE) ? "Stone Age" : ((currentAge == AGE_BRONZE) ? "Bronze Age" : "Iron Age");
-        DrawText(TextFormat("Age: %s", ageName), 392, 116, 14, (Color){82, 66, 51, 255});
+        // Draw main UI panels
+        DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, SCREEN_WIDTH);
+        
+        // Draw build menu buttons
+        BuildMenuButtons buildButtons = InitializeBuildMenuButtons();
+        DrawBuildMenuButtons(buildButtons, buildMode);
+        
+        // Draw menu tooltip
+        DrawMenuTooltip(menuTipTitle, menuTipBody);
+        
+        // Count villagers and prepare settlement stats
         int villagerCount = 0;
         for (int i = 0; i < MAX_VILLAGERS; i++) {
             if (villagers[i].active) {
                 villagerCount++;
             }
         }
-
-        const char *modeName = (buildMode == BUILD_HUT) ? "Hut" : ((buildMode == BUILD_GATHERER) ? "Gatherer Hut" : ((buildMode == BUILD_CAMPFIRE) ? "Campfire" : ((buildMode == BUILD_ROAD) ? "Road" : ((buildMode == BUILD_MINE) ? "Mine" : "Workshop"))));
         int workingGatherers = CountWorkersAtGatherers(villagers);
-
-        // Draw right-side settlement stats panel for cleaner layout
-        int statsPanelX = SCREEN_WIDTH - 260;
-        int statsPanelY = 16;
-        int statsPanelW = 244;
-        int statsPanelH = 232;
-        DrawRectangle(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){255, 251, 242, 220});
-        DrawRectangleLines(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){125, 98, 72, 255});
-        DrawText("Settlement", statsPanelX + 12, statsPanelY + 12, 18, (Color){67, 49, 35, 255});
-        DrawText(TextFormat("Huts: %d", hutCount), statsPanelX + 12, statsPanelY + 42, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Gatherers: %d", gathererCount), statsPanelX + 12, statsPanelY + 62, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Campfires: %d", campfireCount), statsPanelX + 12, statsPanelY + 82, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Roads: %d", roadCount), statsPanelX + 12, statsPanelY + 102, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Mines: %d", mineCount), statsPanelX + 12, statsPanelY + 122, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Workshops: %d", workshopCount), statsPanelX + 12, statsPanelY + 142, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Working: %d", workingGatherers), statsPanelX + 12, statsPanelY + 162, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Pop: %d/%d", villagerCount, population), statsPanelX + 12, statsPanelY + 182, 14, (Color){82, 66, 51, 255});
-        DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, statsPanelY + 202, 12, (Color){82, 66, 51, 255});
-
-        if (statusMessage[0] != '\0') {
-            DrawText(statusMessage, 560, 28, 20, (Color){67, 49, 35, 255});
-        }
-
-        if (showTileTip && tileTip[0] != '\0') {
-            int tipW = 270;
-            int tipH = 34;
-            int tipX = (int)mouse.x + 16;
-            int tipY = (int)mouse.y + 14;
-            if (tipX + tipW > SCREEN_WIDTH - 10) {
-                tipX = SCREEN_WIDTH - tipW - 10;
-            }
-            if (tipY + tipH > SCREEN_HEIGHT - 10) {
-                tipY = SCREEN_HEIGHT - tipH - 10;
-            }
-            DrawRectangle(tipX, tipY, tipW, tipH, (Color){255, 251, 242, 230});
-            DrawRectangleLines(tipX, tipY, tipW, tipH, (Color){125, 98, 72, 255});
-            DrawText(tileTip, tipX + 10, tipY + 9, 14, (Color){82, 66, 51, 255});
-        }
-
-        // Draw starvation warning if food is critically low
-        if (isStarving && food == 0) {
-            DrawRectangle(16, SCREEN_HEIGHT - 72, SCREEN_WIDTH - 32, 56, (Color){200, 50, 50, 220});
-            DrawRectangleLines(16, SCREEN_HEIGHT - 72, SCREEN_WIDTH - 32, 56, (Color){140, 30, 30, 255});
-            DrawText("WARNING: NO FOOD!", 32, SCREEN_HEIGHT - 56, 24, (Color){255, 255, 255, 255});
-            DrawText("Your villagers are starving! Build gatherer huts to produce food.", 32, SCREEN_HEIGHT - 28, 16, (Color){255, 240, 240, 255});
-        } else if (isStarving) {
-            DrawRectangle(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){200, 120, 50, 220});
-            DrawRectangleLines(16, SCREEN_HEIGHT - 56, SCREEN_WIDTH - 32, 40, (Color){140, 80, 30, 255});
-            DrawText(TextFormat("CRITICAL: Low on food (%d villagers, %d food)! Increase production to survive.", villagerCount, food), 32, SCREEN_HEIGHT - 40, 16, (Color){255, 255, 200, 255});
-        }
-
-        if (canAdvance) {
-            Rectangle advanceBtn = {SCREEN_WIDTH - 280.0f, SCREEN_HEIGHT - 80.0f, 260.0f, 60.0f};
-            DrawRectangleRounded(advanceBtn, 0.1f, 8, (Color){120, 180, 120, 255});
-            DrawRectangleLinesEx(advanceBtn, 2.0f, (Color){60, 120, 60, 255});
-            if (currentAge == AGE_STONE) {
-                DrawText("ADVANCE TO BRONZE AGE", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 65, 18, (Color){255, 255, 255, 255});
-                DrawText("Req: pop 15 and food/tick 10", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 38, 14, (Color){200, 255, 200, 255});
-            } else {
-                DrawText("ADVANCE TO IRON AGE", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 65, 18, (Color){255, 255, 255, 255});
-                DrawText("Req: pop 24, metal 30, stability 65", SCREEN_WIDTH - 265, SCREEN_HEIGHT - 38, 14, (Color){200, 255, 200, 255});
-            }
-        }
-
-        if (showAgeUpScreen) {
-            DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (Color){24, 18, 14, 170});
-            Rectangle panel = {SCREEN_WIDTH * 0.5f - 280.0f, SCREEN_HEIGHT * 0.5f - 150.0f, 560.0f, 300.0f};
-            DrawRectangleRounded(panel, 0.06f, 10, (Color){255, 248, 236, 250});
-            DrawRectangleRoundedLines(panel, 0.06f, 10, (Color){125, 98, 72, 255});
-            DrawText(ageUpTitle, (int)panel.x + 186, (int)panel.y + 26, 34, (Color){67, 49, 35, 255});
-            DrawText(ageUpSubtitle, (int)panel.x + 156, (int)panel.y + 76, 24, (Color){104, 78, 54, 255});
-            DrawText("Your settlement can now grow into more advanced systems.", (int)panel.x + 56, (int)panel.y + 126, 18, (Color){82, 66, 51, 255});
-            DrawText("Next unlocks: metal, mines, workshops, and deeper progression.", (int)panel.x + 40, (int)panel.y + 154, 18, (Color){82, 66, 51, 255});
-
-            DrawRectangleRounded(ageContinueButton, 0.2f, 8, (Color){120, 180, 120, 255});
-            DrawRectangleLinesEx(ageContinueButton, 2.0f, (Color){60, 120, 60, 255});
-            DrawText("Continue", (int)ageContinueButton.x + 47, (int)ageContinueButton.y + 10, 22, (Color){255, 255, 255, 255});
-            DrawText("(Enter/Space also works)", (int)panel.x + 170, (int)panel.y + 250, 15, (Color){98, 82, 66, 255});
-        }
-
-        if (hasWon) {
-            DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (Color){20, 40, 20, 150});
-            Rectangle victoryPanel = {SCREEN_WIDTH * 0.5f - 300.0f, SCREEN_HEIGHT * 0.5f - 120.0f, 600.0f, 240.0f};
-            DrawRectangleRounded(victoryPanel, 0.08f, 10, (Color){255, 250, 200, 255});
-            DrawRectangleRoundedLines(victoryPanel, 0.08f, 10, (Color){200, 180, 0, 255});
-            DrawText("VICTORY ACHIEVED!", (int)victoryPanel.x + 100, (int)victoryPanel.y + 30, 40, (Color){200, 150, 0, 255});
-            DrawText("Your settlement has flourished into a grand civilization!", (int)victoryPanel.x + 40, (int)victoryPanel.y + 90, 20, (Color){100, 80, 0, 255});
-            DrawText(TextFormat("Population: %d  |  Stability: %.0f%%  |  Age: Iron", villagerCount, stability), (int)victoryPanel.x + 50, (int)victoryPanel.y + 130, 18, (Color){80, 60, 0, 255});
-            DrawText("Press R to start a new game, or continue building.", (int)victoryPanel.x + 60, (int)victoryPanel.y + 180, 16, (Color){100, 80, 0, 255});
-        }
+        
+        // Draw settlement stats panel
+        SettlementStats stats = {
+            hutCount, gathererCount, campfireCount, roadCount, mineCount, workshopCount,
+            workingGatherers, villagerCount, population
+        };
+        DrawSettlementStatsPanel(stats, buildMode, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw status message
+        DrawStatusMessage(statusMessage);
+        
+        // Draw settings menu
+        DrawSettingsMenu(&settings, SCREEN_WIDTH, SCREEN_HEIGHT);
+        HandleSettingsInput(&settings, mouse, IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
+        
+        // Draw tile tooltip (hover info)
+        DrawTileTooltip(showTileTip ? tileTip : NULL, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw starvation warning
+        DrawStarvationWarning(isStarving, food == 0, food, villagerCount, SCREEN_HEIGHT, SCREEN_WIDTH);
+        
+        // Draw age advance button
+        DrawAgeAdvanceButton(currentAge, canAdvance, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw age-up modal screen
+        DrawAgeUpScreen(showAgeUpScreen, ageUpTitle, ageUpSubtitle, ageContinueButton, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw victory screen
+        DrawVictoryScreen(hasWon, stats, SCREEN_WIDTH, SCREEN_HEIGHT);
 
         EndDrawing();
     }

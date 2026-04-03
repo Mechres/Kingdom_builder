@@ -1,0 +1,52 @@
+#ifndef UI_H
+#define UI_H
+
+#include "raylib.h"
+#include "sim.h"
+
+// UI state structures
+typedef struct {
+    char text[96];
+    float timer;
+} StatusMessage;
+
+typedef struct {
+    int huts, gatherers, campfires, roads, mines, workshops;
+    int workingGatherers, villagerCount, population;
+} SettlementStats;
+
+typedef struct {
+    Rectangle hut;
+    Rectangle gatherer;
+    Rectangle campfire;
+    Rectangle road;
+    Rectangle mine;
+    Rectangle workshop;
+} BuildMenuButtons;
+
+// Button initialization and rendering
+BuildMenuButtons InitializeBuildMenuButtons(void);
+void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode);
+
+// Main UI panels
+void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, int screenWidth);
+void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight);
+void DrawBuildMenuBar(void);
+
+// Tooltip system
+void DrawMenuTooltip(const char* title, const char* body);
+void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH);
+
+// Status feedback
+void DrawStatusMessage(const char* msg);
+void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth);
+
+// Game state screens
+void DrawAgeAdvanceButton(Age currentAge, bool canAdvance, int screenW, int screenH);
+void DrawAgeUpScreen(bool showScreen, const char* title, const char* subtitle, Rectangle continueBtn, int screenW, int screenH);
+void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int screenH);
+
+// Initialize UI system
+void InitializeUI(void);
+
+#endif // UI_H

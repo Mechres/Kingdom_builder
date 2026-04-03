@@ -22,7 +22,8 @@ typedef enum {
     BUILD_ROAD = 3,
     BUILD_MINE = 4,
     BUILD_TAVERN = 5,
-    BUILD_WORKSHOP = 6
+    BUILD_WORKSHOP = 6,
+    BUILD_SMELTER = 7
 } BuildMode;
 
 typedef enum {
@@ -52,7 +53,37 @@ typedef struct {
     float speed;
     float timer;
     VillagerState state;
+    float animBobOffset;
+    float animBobTimer;
 } Villager;
+
+typedef enum {
+    RESOURCE_TREE = 0,
+    RESOURCE_ROCK = 1
+} ResourceType;
+
+typedef struct {
+    bool active;
+    ResourceType type;
+    int x, y;
+    int amount;
+} HarvestableResource;
+
+#define MAX_HARVESTABLE 128
+
+typedef enum {
+    DECO_GRASS_TUFT = 0,
+    DECO_FLOWER = 1,
+    DECO_WATER_EDGE = 2
+} DecoType;
+
+typedef struct {
+    bool active;
+    DecoType type;
+    int x, y;
+} Decoration;
+
+#define MAX_DECORATIONS 256
 
 // Building definition structure for data-driven design
 typedef struct {
@@ -65,7 +96,7 @@ typedef struct {
 } BuildingDef;
 
 // Building definitions table
-extern const BuildingDef BuildingDefs[7];
+extern const BuildingDef BuildingDefs[8];
 
 // Building costs (kept for compatibility)
 #define HUT_WOOD_COST 4
@@ -82,6 +113,8 @@ extern const BuildingDef BuildingDefs[7];
 #define WORKSHOP_WOOD_COST 5
 #define WORKSHOP_STONE_COST 3
 #define WORKSHOP_METAL_COST 4
+#define SMELTER_WOOD_COST 6
+#define SMELTER_STONE_COST 6
 
 // Building counters
 int CountHuts(bool huts[MAP_W][MAP_H]);
@@ -95,6 +128,7 @@ int CountWorkshops(bool workshops[MAP_W][MAP_H]);
 int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY);
 int CountWorkersAtGatherers(Villager villagers[MAX_VILLAGERS]);
 bool IsVillagerOnTile(Villager villagers[MAX_VILLAGERS], int gx, int gy);
+bool IsRoadTile(bool roads[MAP_W][MAP_H], float x, float y);
 
 // Placement validation
 PlaceRuleResult ValidatePlacement(
@@ -114,7 +148,52 @@ PlaceRuleResult ValidatePlacement(
 int FindAvailableHut(bool huts[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]);
 void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY);
 void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W][MAP_H]);
-void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt);
+void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP_W][MAP_H]);
+
+// Pathfinding
+typedef struct {
+    int x, y;
+} PathNode;
+
+typedef struct {
+    PathNode path[MAP_W * MAP_H];
+    int length;
+} Path;
+
+Path FindPath(int startX, int startY, int endX, int endY, 
+              bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H], 
+              bool campfires[MAP_W][MAP_H], bool mines[MAP_W][MAP_H], 
+              bool workshops[MAP_W][MAP_H], bool roads[MAP_W][MAP_H]);
+
+// Harvestable resources
+void InitializeResources(HarvestableResource resources[MAX_HARVESTABLE]);
+void UpdateResources(HarvestableResource resources[MAX_HARVESTABLE], float dt);
+int FindNearestResource(float villagerX, float villagerY, HarvestableResource resources[MAX_HARVESTABLE], 
+                        int maxDistance, int *outX, int *outY);
+bool TryHarvestResource(HarvestableResource resources[MAX_HARVESTABLE], int x, int y, ResourceType type);
+
+// Environmental decorations
+void InitializeDecorations(Decoration decorations[MAX_DECORATIONS]);
+DecoType GetDecorationType(Decoration decorations[MAX_DECORATIONS], int x, int y);
+
+// Undo/Redo system
+typedef struct {
+    BuildMode mode;
+    int x, y;
+    bool isPlacement;
+} BuildAction;
+
+typedef struct {
+    BuildAction actions[50];
+    int count;
+    int currentIndex;
+} UndoStack;
+
+void InitializeUndoStack(UndoStack *stack);
+void RecordAction(UndoStack *stack, BuildMode mode, int x, int y, bool isPlacement);
+bool CanUndo(UndoStack *stack);
+BuildAction GetLastAction(UndoStack *stack);
+void PopAction(UndoStack *stack);
 
 // Save/Load system
 typedef struct {

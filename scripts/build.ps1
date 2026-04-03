@@ -12,6 +12,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $mainFile = Join-Path $projectRoot "src\main.c"
 $simFile = Join-Path $projectRoot "src\sim.c"
 $renderFile = Join-Path $projectRoot "src\render.c"
+$uiFile = Join-Path $projectRoot "src\ui.c"
 $buildDir = Join-Path $projectRoot "build"
 $outFile = Join-Path $buildDir "kingdom_builder.exe"
 $vcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
@@ -26,6 +27,10 @@ if (-not (Test-Path $simFile)) {
 
 if (-not (Test-Path $renderFile)) {
     Write-Error "Source file not found: $renderFile"
+}
+
+if (-not (Test-Path $uiFile)) {
+    Write-Error "Source file not found: $uiFile"
 }
 
 if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
@@ -111,11 +116,13 @@ Write-Host "Using triplet: $($selection.Triplet)"
 Write-Host "Compiling: $mainFile"
 Write-Host "Compiling: $simFile"
 Write-Host "Compiling: $renderFile"
+Write-Host "Compiling: $uiFile"
 
 $gccArgs = @(
     $mainFile,
     $simFile,
     $renderFile,
+    $uiFile,
     "-o", $outFile,
     "-I$($selection.IncludeDir)",
     "-L$($selection.LibDir)",

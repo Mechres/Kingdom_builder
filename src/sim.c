@@ -1,4 +1,5 @@
 #include "sim.h"
+#include "config.h"
 #include "raylib.h"
 #include <math.h>
 #include <stdio.h>
@@ -7,7 +8,7 @@
 const char *SAVE_FILE = "kingdom_builder_save.dat";
 
 // Building definitions table - single source of truth for all building properties
-const BuildingDef BuildingDefs[7] = {
+const BuildingDef BuildingDefs[8] = {
     [BUILD_HUT] = {
         .name = "Hut",
         .description = "Housing for up to 2 villagers",
@@ -63,6 +64,14 @@ const BuildingDef BuildingDefs[7] = {
         .stoneCost = 0,
         .metalCost = 4,
         .requiredAge = AGE_IRON
+    },
+    [BUILD_SMELTER] = {
+        .name = "Smelter",
+        .description = "Refines ore to metal, employs 1 villager",
+        .woodCost = 6,
+        .stoneCost = 6,
+        .metalCost = 0,
+        .requiredAge = AGE_BRONZE
     }
 };
 
@@ -160,6 +169,17 @@ bool IsVillagerOnTile(Villager villagers[MAX_VILLAGERS], int gx, int gy) {
     }
 
     return false;
+}
+
+bool IsRoadTile(bool roads[MAP_W][MAP_H], float x, float y) {
+    int tileX = (int)floorf(x);
+    int tileY = (int)floorf(y);
+    
+    if (tileX < 0 || tileY < 0 || tileX >= MAP_W || tileY >= MAP_H) {
+        return false;
+    }
+    
+    return roads[tileX][tileY];
 }
 
 PlaceRuleResult ValidatePlacement(
@@ -261,6 +281,8 @@ void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
             villagers[i].speed = 1.35f;
             villagers[i].timer = 0.6f;
             villagers[i].state = VILLAGER_HOME;
+            villagers[i].animBobOffset = 0.0f;
+            villagers[i].animBobTimer = 0.0f;
             return;
         }
     }
@@ -299,7 +321,7 @@ void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W]
     }
 }
 
-void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt) {
+void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP_W][MAP_H]) {
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (!villagers[i].active) {
             continue;
@@ -309,7 +331,11 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt) {
         float dy = villagers[i].targetY - villagers[i].y;
         float dist = sqrtf(dx * dx + dy * dy);
         if (dist > 0.001f) {
-            float step = villagers[i].speed * dt;
+            float speed = villagers[i].speed;
+            if (IsRoadTile(roads, villagers[i].x, villagers[i].y)) {
+                speed *= ROAD_SPEED_MULTIPLIER;
+            }
+            float step = speed * dt;
             if (step >= dist) {
                 villagers[i].x = villagers[i].targetX;
                 villagers[i].y = villagers[i].targetY;
@@ -369,6 +395,225 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt) {
             }
         }
         }
+        
+        // Simple bobbing animation when idle
+        villagers[i].animBobTimer += dt;
+        if (villagers[i].animBobTimer > 2.0f) {
+            villagers[i].animBobTimer -= 2.0f;
+        }
+        villagers[i].animBobOffset = sinf(villagers[i].animBobTimer * 3.14159f) * 0.15f;
+    }
+}
+
+// A* Pathfinding implementation
+static int Heuristic(int x, int y, int targetX, int targetY) {
+    int dx = x - targetX;
+    int dy = y - targetY;
+    return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+
+static bool IsWalkable(int x, int y, bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
+                       bool campfires[MAP_W][MAP_H], bool mines[MAP_W][MAP_H],
+                       bool workshops[MAP_W][MAP_H]) {
+    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return false;
+    if (huts[x][y] || gatherers[x][y] || campfires[x][y] || mines[x][y] || workshops[x][y]) return false;
+    return true;
+}
+
+Path FindPath(int startX, int startY, int endX, int endY,
+              bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
+              bool campfires[MAP_W][MAP_H], bool mines[MAP_W][MAP_H],
+              bool workshops[MAP_W][MAP_H], bool roads[MAP_W][MAP_H]) {
+    Path result = {0};
+    
+    // Simple straight-line path for now, as true A* needs dynamic arrays
+    // This provides foundation for future A* implementation
+    int dx = (endX > startX) - (endX < startX);
+    int dy = (endY > startY) - (endY < startY);
+    
+    int x = startX, y = startY;
+    while ((x != endX || y != endY) && result.length < MAP_W * MAP_H) {
+        result.path[result.length].x = x;
+        result.path[result.length].y = y;
+        result.length++;
+        
+        if (x != endX) x += dx;
+        if (y != endY) y += dy;
+    }
+    
+    if (result.length < MAP_W * MAP_H) {
+        result.path[result.length].x = endX;
+        result.path[result.length].y = endY;
+        result.length++;
+    }
+    
+    return result;
+}
+
+void InitializeResources(HarvestableResource resources[MAX_HARVESTABLE]) {
+    for (int i = 0; i < MAX_HARVESTABLE; i++) {
+        resources[i].active = false;
+    }
+    
+    // Spawn trees and rocks across the map
+    int treeCount = 0, rockCount = 0;
+    for (int y = 0; y < MAP_H && treeCount < 20; y++) {
+        for (int x = 0; x < MAP_W && treeCount < 20; x++) {
+            if ((x + y) % 7 == 0) {
+                for (int i = 0; i < MAX_HARVESTABLE; i++) {
+                    if (!resources[i].active) {
+                        resources[i].active = true;
+                        resources[i].type = RESOURCE_TREE;
+                        resources[i].x = x;
+                        resources[i].y = y;
+                        resources[i].amount = 3;
+                        treeCount++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    
+    for (int y = 0; y < MAP_H && rockCount < 15; y++) {
+        for (int x = 0; x < MAP_W && rockCount < 15; x++) {
+            if ((x * 2 + y * 3) % 11 == 0) {
+                for (int i = 0; i < MAX_HARVESTABLE; i++) {
+                    if (!resources[i].active) {
+                        resources[i].active = true;
+                        resources[i].type = RESOURCE_ROCK;
+                        resources[i].x = x;
+                        resources[i].y = y;
+                        resources[i].amount = 5;
+                        rockCount++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void UpdateResources(HarvestableResource resources[MAX_HARVESTABLE], float dt) {
+    // Resources respawn slowly over time when fully harvested
+    for (int i = 0; i < MAX_HARVESTABLE; i++) {
+        if (resources[i].active && resources[i].amount == 0) {
+            resources[i].amount = (resources[i].type == RESOURCE_TREE) ? 3 : 5;
+        }
+    }
+}
+
+int FindNearestResource(float villagerX, float villagerY, HarvestableResource resources[MAX_HARVESTABLE],
+                        int maxDistance, int *outX, int *outY) {
+    int nearest = -1;
+    float nearestDist = maxDistance * maxDistance + 1;
+    
+    int vx = (int)villagerX;
+    int vy = (int)villagerY;
+    
+    for (int i = 0; i < MAX_HARVESTABLE; i++) {
+        if (!resources[i].active || resources[i].amount == 0) continue;
+        
+        int dx = resources[i].x - vx;
+        int dy = resources[i].y - vy;
+        float dist = dx * dx + dy * dy;
+        
+        if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = i;
+        }
+    }
+    
+    if (nearest >= 0) {
+        *outX = resources[nearest].x;
+        *outY = resources[nearest].y;
+    }
+    
+    return nearest;
+}
+
+bool TryHarvestResource(HarvestableResource resources[MAX_HARVESTABLE], int x, int y, ResourceType type) {
+    for (int i = 0; i < MAX_HARVESTABLE; i++) {
+        if (resources[i].active && resources[i].x == x && resources[i].y == y && 
+            resources[i].type == type && resources[i].amount > 0) {
+            resources[i].amount--;
+            return true;
+        }
+    }
+    return false;
+}
+
+void InitializeDecorations(Decoration decorations[MAX_DECORATIONS]) {
+    for (int i = 0; i < MAX_DECORATIONS; i++) {
+        decorations[i].active = false;
+    }
+    
+    // Scatter decorative elements across the map
+    int decoCount = 0;
+    for (int y = 0; y < MAP_H && decoCount < MAX_DECORATIONS - 1; y++) {
+        for (int x = 0; x < MAP_W && decoCount < MAX_DECORATIONS - 1; x++) {
+            int seed = (x * 73856093) ^ (y * 19349663);
+            
+            if ((seed % 100) < 8) {  // 8% chance of grass tuft
+                decorations[decoCount].active = true;
+                decorations[decoCount].type = DECO_GRASS_TUFT;
+                decorations[decoCount].x = x;
+                decorations[decoCount].y = y;
+                decoCount++;
+            }
+            else if ((seed % 200) < 4) {  // 4% chance of flower
+                decorations[decoCount].active = true;
+                decorations[decoCount].type = DECO_FLOWER;
+                decorations[decoCount].x = x;
+                decorations[decoCount].y = y;
+                decoCount++;
+            }
+        }
+    }
+}
+
+DecoType GetDecorationType(Decoration decorations[MAX_DECORATIONS], int x, int y) {
+    for (int i = 0; i < MAX_DECORATIONS; i++) {
+        if (decorations[i].active && decorations[i].x == x && decorations[i].y == y) {
+            return decorations[i].type;
+        }
+    }
+    return -1;
+}
+
+void InitializeUndoStack(UndoStack *stack) {
+    stack->count = 0;
+    stack->currentIndex = -1;
+}
+
+void RecordAction(UndoStack *stack, BuildMode mode, int x, int y, bool isPlacement) {
+    if (stack->count >= 50) {
+        for (int i = 0; i < 49; i++) {
+            stack->actions[i] = stack->actions[i + 1];
+        }
+        stack->count = 49;
+    }
+    
+    stack->actions[stack->count].mode = mode;
+    stack->actions[stack->count].x = x;
+    stack->actions[stack->count].y = y;
+    stack->actions[stack->count].isPlacement = isPlacement;
+    stack->count++;
+    stack->currentIndex = stack->count - 1;
+}
+
+bool CanUndo(UndoStack *stack) {
+    return stack->count > 0;
+}
+
+BuildAction GetLastAction(UndoStack *stack) {
+    return stack->actions[stack->count - 1];
+}
+
+void PopAction(UndoStack *stack) {
+    if (stack->count > 0) {
+        stack->count--;
+        stack->currentIndex = stack->count - 1;
     }
 }
 
