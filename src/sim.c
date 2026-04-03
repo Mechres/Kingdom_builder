@@ -8,7 +8,7 @@
 const char *SAVE_FILE = "kingdom_builder_save.dat";
 
 // Building definitions table - single source of truth for all building properties
-const BuildingDef BuildingDefs[9] = {
+const BuildingDef BuildingDefs[10] = {
     [BUILD_HUT] = {
         .name = "Hut",
         .description = "Housing for up to 2 villagers",
@@ -80,6 +80,14 @@ const BuildingDef BuildingDefs[9] = {
         .stoneCost = 4,
         .metalCost = 2,
         .requiredAge = AGE_MEDIEVAL
+    },
+    [BUILD_MONUMENT] = {
+        .name = "Monument",
+        .description = "Epic landmark - build one to achieve legendary status",
+        .woodCost = 50,
+        .stoneCost = 50,
+        .metalCost = 10,
+        .requiredAge = AGE_IRON
     }
 };
 

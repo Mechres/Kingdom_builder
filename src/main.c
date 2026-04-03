@@ -25,6 +25,7 @@ int main(void) {
     bool smelters[MAP_W][MAP_H] = {0};
     bool taverns[MAP_W][MAP_H] = {0};
     bool barracks[MAP_W][MAP_H] = {0};
+    bool monuments[MAP_W][MAP_H] = {0};
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -427,8 +428,28 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need 8 wood, 4 stone, and 2 metal for barracks");
                         statusTimer = 2.0f;
                     }
+                } else if (buildMode == BUILD_MONUMENT) {
+                    if (currentAge < AGE_IRON) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Monument requires Iron Age");
+                        statusTimer = 1.7f;
+                    } else if (wood >= 50 && stone >= 50 && metal >= 10) {
+                        monuments[gx][gy] = true;
+                        wood -= 50;
+                        stone -= 50;
+                        metal -= 10;
+                        PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-50 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-50 Stone", (Color){200, 150, 100, 255});
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-10 Metal", (Color){200, 200, 100, 255});
+                        snprintf(statusMessage, sizeof(statusMessage), "LEGENDARY! Built a Monument: -50 wood, -50 stone, -10 metal");
+                        statusTimer = 3.0f;
+                        hasWon = true;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need 50 wood, 50 stone, and 10 metal for monument");
+                        statusTimer = 2.0f;
+                    }
                 }
-            } else if (placeRule == PLACE_BLOCKED_BUILDING) {
                 snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: tile already occupied");
                 statusTimer = 1.7f;
             } else if (placeRule == PLACE_BLOCKED_VILLAGER) {
@@ -476,6 +497,12 @@ int main(void) {
                 barracks[gx][gy] = false;
                 PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed barracks");
+                statusTimer = 1.7f;
+            } else if (monuments[gx][gy]) {
+                monuments[gx][gy] = false;
+                PlayRemoveSound();
+                hasWon = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Removed monument");
                 statusTimer = 1.7f;
             }
         }
@@ -554,6 +581,7 @@ int main(void) {
             else if (IsKeyPressed(KEY_SEVEN)) selectedMode = BUILD_TAVERN;
             else if (IsKeyPressed(KEY_EIGHT)) selectedMode = BUILD_SMELTER;
             else if (IsKeyPressed(KEY_NINE)) selectedMode = BUILD_BARRACKS;
+            else if (IsKeyPressed(KEY_ZERO)) selectedMode = BUILD_MONUMENT;
             
             if (selectedMode >= 0) {
                 buildMode = selectedMode;
@@ -1088,6 +1116,9 @@ int main(void) {
                 } else if (barracks[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
                     DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
+                } else if (monuments[x][y]) {
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.monument, x, y, zoom, camOffset, scale * 1.5f);
                 }
             }
         }
@@ -1152,6 +1183,10 @@ int main(void) {
                 Rectangle barracksGhost = {p.x - tw * 0.19f, p.y - th * 0.58f, tw * 0.38f, th * 0.54f};
                 DrawRectangleRounded(barracksGhost, 0.15f, 4, (Color){156, 91, 76, 150});
                 DrawRectangleLinesEx(barracksGhost, 2.0f, (Color){96, 56, 46, 180});
+            } else if (buildMode == BUILD_MONUMENT) {
+                Rectangle monumentGhost = {p.x - tw * 0.25f, p.y - th * 0.70f, tw * 0.50f, th * 0.65f};
+                DrawRectangleRounded(monumentGhost, 0.15f, 4, (Color){220, 180, 130, 150});
+                DrawRectangleLinesEx(monumentGhost, 2.0f, (Color){160, 120, 70, 180});
             } else {
                 Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
                 DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});

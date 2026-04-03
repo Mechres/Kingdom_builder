@@ -346,6 +346,7 @@ void InitializeTextureCache(TextureCache *cache) {
     cache->tree = LoadTexture("assets/sprites/tree.png");
     cache->rock = LoadTexture("assets/sprites/rock.png");
     cache->villager = LoadTexture("assets/sprites/villager.png");
+    cache->monument = LoadTexture("assets/sprites/monument.png");
     cache->loaded = true;
 }
 
@@ -362,6 +363,7 @@ void UnloadTextureCache(TextureCache *cache) {
     UnloadTexture(cache->tree);
     UnloadTexture(cache->rock);
     UnloadTexture(cache->villager);
+    UnloadTexture(cache->monument);
     cache->loaded = false;
 }
 

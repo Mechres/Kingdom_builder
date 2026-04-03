@@ -31,7 +31,8 @@ typedef enum {
     BUILD_TAVERN = 5,
     BUILD_WORKSHOP = 6,
     BUILD_SMELTER = 7,
-    BUILD_BARRACKS = 8
+    BUILD_BARRACKS = 8,
+    BUILD_MONUMENT = 9
 } BuildMode;
 
 typedef enum {
@@ -138,7 +139,7 @@ typedef struct {
 } BuildingDef;
 
 // Building definitions table
-extern const BuildingDef BuildingDefs[9];
+extern const BuildingDef BuildingDefs[10];
 
 // Building costs (kept for compatibility)
 #define HUT_WOOD_COST 4

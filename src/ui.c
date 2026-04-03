@@ -275,9 +275,9 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     // Dark overlay
     DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
     
-    // Menu panel (taller for all buildings)
+    // Menu panel (even taller for 10 buildings)
     int panelW = 400;
-    int panelH = 500;
+    int panelH = 550;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
@@ -301,17 +301,19 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
         {KEY_SIX, "Workshop", "5W, 3S, 4M", AGE_BRONZE},
         {KEY_SEVEN, "Tavern", "6W, 2S, 2M", AGE_BRONZE},
         {KEY_EIGHT, "Smelter", "8W, 5S", AGE_BRONZE},
-        {KEY_NINE, "Barracks", "8W, 4S, 2M", AGE_MEDIEVAL}
+        {KEY_NINE, "Barracks", "8W, 4S, 2M", AGE_MEDIEVAL},
+        {KEY_ZERO, "Monument", "50W, 50S, 10M", AGE_IRON}
     };
     
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
         // Check if building is available
         bool available = (currentAge >= buildings[i].reqAge);
         Color textColor = available ? (Color){82, 66, 51, 255} : (Color){150, 150, 150, 255};
         Color keyColor = IsKeyDown(buildings[i].key) ? (Color){181, 118, 72, 255} : textColor;
         
         // Draw key and name
-        DrawText(TextFormat("%d", i + 1), itemX, itemY, 16, keyColor);
+        const char *keyStr = i == 9 ? "0" : TextFormat("%d", i + 1);
+        DrawText(keyStr, itemX, itemY, 16, keyColor);
         DrawText(TextFormat("- %s", buildings[i].name), itemX + 30, itemY, 16, textColor);
         
         // Draw cost

@@ -95,6 +95,7 @@ typedef struct {
     Texture2D tree;
     Texture2D rock;
     Texture2D villager;
+    Texture2D monument;
     bool loaded;
 } TextureCache;
 
