@@ -98,8 +98,6 @@ int main(void) {
     MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
     GameDifficulty gameDifficulty = DIFFICULTY_NORMAL;
     float difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
-    int menuOpenFrameDelay = 0;  // Prevent clicks on the frame menu opens
-    int menuSelectionFrameDelay = 0;  // Prevent building after selecting from menu
     Age currentAge = AGE_STONE;
     char ageUpTitle[64] = "Age Up Complete";
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
@@ -124,15 +122,6 @@ int main(void) {
 
     while (!shouldQuit) {
         float dt = GetFrameTime();
-        
-        // Decrement menu open frame delay
-        if (menuOpenFrameDelay > 0) {
-            menuOpenFrameDelay--;
-        }
-        // Decrement menu selection frame delay (prevent building after selecting from menu)
-        if (menuSelectionFrameDelay > 0) {
-            menuSelectionFrameDelay--;
-        }
 
         // Update music stream
         if (IsAudioDeviceReady() && IsMusicStreamPlaying(gAudioCache.backgroundMusic)) {
@@ -315,7 +304,7 @@ int main(void) {
 
         // Old toolbar buttons removed - all building is now via dropdown menu
         
-        if (!showAgeUpScreen && !clickedBuildMenu && !quickActionClicked && menuSelectionFrameDelay == 0 && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (!showAgeUpScreen && !clickedBuildMenu && !quickActionClicked && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);
@@ -468,7 +457,7 @@ int main(void) {
                 statusTimer = 1.7f;
             }
         }
-        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE && menuSelectionFrameDelay == 0) {
+        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             if (huts[gx][gy]) {
@@ -574,28 +563,6 @@ int main(void) {
             MenuState nextMenu = HandleMenuInput(currentMenu);
             if (nextMenu != currentMenu) {
                 currentMenu = nextMenu;
-            }
-        }
-        
-        // Handle building selection from BUILD menu (1-9 keys)
-        if (currentMenu == MENU_BUILD) {
-            BuildMode selectedMode = -1;
-            if (IsKeyPressed(KEY_ONE)) selectedMode = BUILD_HUT;
-            else if (IsKeyPressed(KEY_TWO)) selectedMode = BUILD_GATHERER;
-            else if (IsKeyPressed(KEY_THREE)) selectedMode = BUILD_CAMPFIRE;
-            else if (IsKeyPressed(KEY_FOUR)) selectedMode = BUILD_ROAD;
-            else if (IsKeyPressed(KEY_FIVE)) selectedMode = BUILD_MINE;
-            else if (IsKeyPressed(KEY_SIX)) selectedMode = BUILD_WORKSHOP;
-            else if (IsKeyPressed(KEY_SEVEN)) selectedMode = BUILD_TAVERN;
-            else if (IsKeyPressed(KEY_EIGHT)) selectedMode = BUILD_SMELTER;
-            else if (IsKeyPressed(KEY_NINE)) selectedMode = BUILD_BARRACKS;
-            else if (IsKeyPressed(KEY_ZERO)) selectedMode = BUILD_MONUMENT;
-            
-            if (selectedMode >= 0) {
-                buildMode = selectedMode;
-                currentMenu = MENU_NONE;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
-                statusTimer = 1.5f;
             }
         }
         
@@ -1364,12 +1331,11 @@ int main(void) {
         QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
         DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
         
-        // Handle mouse clicks on quick action buttons - check if any button was clicked
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE && menuOpenFrameDelay == 0) {
+        // Handle mouse clicks on quick action buttons ONLY when no menu is open
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
             if (result == 1) {
                 quickActionClicked = true;  // Prevent click from reaching map
-                menuOpenFrameDelay = 2;  // Skip next 2 frames to prevent click-through
             }
         }
         
@@ -1433,27 +1399,24 @@ int main(void) {
         } else if (currentMenu == MENU_BUILD) {
             DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
             
-            // Check if click is on the BUILD button itself - if so, ignore it (it's handled by quick action handler)
-            QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
-            bool clickOnBuildButton = IsMouseOverRect(quickButtons.buildMenu, mouse);
-            
-            // Handle mouse clicks on build menu items (only if menu has been open for at least 2 frames and not clicking the button)
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && menuOpenFrameDelay == 0 && !clickOnBuildButton) {
-                int panelX = 28;
-                int panelY = 228;
-                int itemX = panelX + 12;
-                int itemY = panelY + 28;
-                int itemSpacing = 24;
+            // Handle mouse clicks on build menu items (but NOT on the same frame a button was clicked)
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                int panelW = 520;
+                int panelH = 450;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                int itemX = panelX + 30;
+                int itemY = panelY + 60;
+                int itemSpacing = 36;
                 
                 // Check which building was clicked
                 for (int i = 0; i < 10; i++) {
-                    Rectangle itemRect = {(float)itemX - 5, (float)(itemY - 5), 270.0f, 20.0f};
+                    Rectangle itemRect = {(float)itemX - 5, (float)(itemY - 5), 460.0f, 28.0f};
                     if (CheckCollisionPointRec(mouse, itemRect)) {
                         // Building order: Hut, Gatherer, Campfire, Road, Mine, Workshop, Tavern, Smelter, Barracks, Monument
                         BuildMode modes[] = {BUILD_HUT, BUILD_GATHERER, BUILD_CAMPFIRE, BUILD_ROAD, BUILD_MINE, BUILD_WORKSHOP, BUILD_TAVERN, BUILD_SMELTER, BUILD_BARRACKS, BUILD_MONUMENT};
                         buildMode = modes[i];
                         currentMenu = MENU_NONE;
-                        menuSelectionFrameDelay = 2;  // Prevent building on map for 2 frames
                         snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
                         statusTimer = 1.5f;
                         break;

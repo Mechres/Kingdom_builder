@@ -154,31 +154,19 @@ BuildMode HandleQuickActionClicks(QuickActionButtons buttons, Vector2 mouse, boo
     
     bool buttonClicked = false;
     if (IsMouseOverRect(buttons.buildMenu, mouse)) {
-        // If BUILD menu is already open, don't toggle - just set result to show it's clicked
-        if (*currentMenu != MENU_BUILD) {
-            *currentMenu = MENU_BUILD;
-        }
+        *currentMenu = MENU_BUILD;  // Just open - no toggle
         buttonClicked = true;
     }
     if (IsMouseOverRect(buttons.researchMenu, mouse)) {
-        // If RESEARCH menu is already open, don't toggle
-        if (*currentMenu != MENU_RESEARCH) {
-            *currentMenu = MENU_RESEARCH;
-        }
+        *currentMenu = MENU_RESEARCH;  // Just open - no toggle
         buttonClicked = true;
     }
     if (IsMouseOverRect(buttons.save, mouse)) {
-        // Save/Load both use MENU_SAVE
-        if (*currentMenu != MENU_SAVE) {
-            *currentMenu = MENU_SAVE;
-        }
+        *currentMenu = MENU_SAVE;  // Just open - no toggle
         buttonClicked = true;
     }
     if (IsMouseOverRect(buttons.load, mouse)) {
-        // Save/Load both use MENU_SAVE
-        if (*currentMenu != MENU_SAVE) {
-            *currentMenu = MENU_SAVE;
-        }
+        *currentMenu = MENU_SAVE;  // Just open - no toggle
         buttonClicked = true;
     }
     if (IsMouseOverRect(buttons.settings, mouse)) {
@@ -567,11 +555,14 @@ void DrawMainMenu(int screenW, int screenH) {
 }
 
 void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
-    // Compact dropdown menu from BUILD button
-    int panelW = 280;
-    int panelH = 260;
-    int panelX = 28;  // Align with BUILD button
-    int panelY = 228;  // Below quick action buttons
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
+    
+    // Centered modal panel
+    int panelW = 520;
+    int panelH = 450;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
     
     // Modern panel design
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
@@ -579,40 +570,44 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
     
     // Title
-    DrawText("BUILD", panelX + 12, panelY + 8, 14, (Color){255, 200, 100, 255});
+    DrawText("BUILD MENU", panelX + 20, panelY + 15, 24, (Color){255, 200, 100, 255});
     
-    int itemX = panelX + 12;
-    int itemY = panelY + 28;
-    int itemSpacing = 24;
+    int itemX = panelX + 30;
+    int itemY = panelY + 60;
+    int itemSpacing = 36;
     
-    // Building list - single column, compact
+    // Building list with costs and requirements
     struct { const char* name; const char* cost; int reqAge; } buildings[] = {
-        {"Hut", "4W, 2S", AGE_STONE},
-        {"Gatherer", "3W, 1S", AGE_STONE},
-        {"Campfire", "5W", AGE_STONE},
-        {"Road", "1W", AGE_STONE},
-        {"Mine", "6W, 4S", AGE_BRONZE},
-        {"Workshop", "5W, 3S, 4M", AGE_IRON},
-        {"Tavern", "6W, 2S, 2M", AGE_BRONZE},
-        {"Smelter", "8W, 5S", AGE_BRONZE},
-        {"Barracks", "8W, 4S, 2M", AGE_MEDIEVAL},
-        {"Monument", "50W, 50S, 10M", AGE_IRON}
+        {"Hut", "4 Wood, 2 Stone", AGE_STONE},
+        {"Gatherer", "3 Wood, 1 Stone", AGE_STONE},
+        {"Campfire", "5 Wood", AGE_STONE},
+        {"Road", "1 Wood", AGE_STONE},
+        {"Mine", "6 Wood, 4 Stone", AGE_BRONZE},
+        {"Workshop", "5 Wood, 3 Stone, 4 Metal", AGE_IRON},
+        {"Tavern", "6 Wood, 2 Stone, 2 Metal", AGE_BRONZE},
+        {"Smelter", "8 Wood, 5 Stone", AGE_BRONZE},
+        {"Barracks", "8 Wood, 4 Stone, 2 Metal", AGE_MEDIEVAL},
+        {"Monument", "50 Wood, 50 Stone, 10 Metal", AGE_IRON}
     };
     
     for (int i = 0; i < 10; i++) {
         bool available = (currentAge >= buildings[i].reqAge);
-        Color textColor = available ? (Color){200, 200, 200, 255} : (Color){100, 100, 100, 150};
+        Color textColor = available ? (Color){255, 255, 255, 255} : (Color){100, 100, 100, 150};
         Color costColor = available ? (Color){150, 180, 150, 200} : (Color){100, 100, 100, 120};
         
-        // Draw name
-        DrawText(buildings[i].name, itemX, itemY, 12, textColor);
+        // Draw number and name
+        DrawText(TextFormat("%d.", i + 1), itemX, itemY, 18, textColor);
+        DrawText(buildings[i].name, itemX + 30, itemY, 18, textColor);
         
-        // Draw cost aligned to right
-        int costW = MeasureText(buildings[i].cost, 10);
-        DrawText(buildings[i].cost, itemX + panelW - 30 - costW, itemY, 10, costColor);
+        // Draw cost
+        DrawText(buildings[i].cost, itemX + 200, itemY, 14, costColor);
         
         itemY += itemSpacing;
     }
+    
+    // Instructions at bottom
+    DrawLine(panelX + 20, panelY + panelH - 50, panelX + panelW - 20, panelY + panelH - 50, (Color){100, 90, 80, 150});
+    DrawText("Click a building or press 1-9 to select | ESC to close", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH) {
