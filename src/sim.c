@@ -505,6 +505,32 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP
     }
 }
 
+void ApplyVillagerWorkPolicy(Villager villagers[MAX_VILLAGERS], VillagerWorkPolicy policy, bool forceFoodEmergency) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (!villagers[i].active) continue;
+
+        if (forceFoodEmergency) {
+            villagers[i].type = VILLAGER_TYPE_FARMER;
+            continue;
+        }
+
+        if (policy == WORK_POLICY_FOOD) {
+            if (villagers[i].type == VILLAGER_TYPE_MINER || villagers[i].type == VILLAGER_TYPE_SCHOLAR) {
+                villagers[i].type = VILLAGER_TYPE_FARMER;
+            }
+        } else if (policy == WORK_POLICY_INDUSTRY) {
+            if (villagers[i].type == VILLAGER_TYPE_FARMER) {
+                villagers[i].type = VILLAGER_TYPE_MINER;
+            }
+        } else {
+            // Balanced: keep existing specialization; only normalize invalid values.
+            if (villagers[i].type < VILLAGER_TYPE_WORKER || villagers[i].type > VILLAGER_TYPE_SCHOLAR) {
+                villagers[i].type = VILLAGER_TYPE_WORKER;
+            }
+        }
+    }
+}
+
 int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource resources[MAX_HARVESTABLE]) {
     int assignedCount = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {

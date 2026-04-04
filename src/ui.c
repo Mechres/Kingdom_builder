@@ -870,6 +870,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        Age age, int screenWidth, int screenHeight) {
     // Bottom bar dimensions (like AoE)
     int barHeight = 104;
@@ -931,6 +932,13 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
              smelterOutput, smelterBlocked ? " (blocked)" : "",
              workshopOutput, workshopBlocked ? " (blocked)" : ""),
              sectionX + 250, econY, 10, (Color){200, 170, 120, 225});
+
+    const char *policyName = "Balanced";
+    if (workPolicy == WORK_POLICY_FOOD) policyName = "Food";
+    else if (workPolicy == WORK_POLICY_INDUSTRY) policyName = "Industry";
+    DrawText(TextFormat("Policy: %s%s  [F]=Food [I]=Industry [B]=Balanced",
+             policyName, emergencyPolicy ? " (Emergency)" : ""),
+             sectionX, econY + 14, 10, (Color){160, 190, 210, 225});
     
     sectionX += 460;
     

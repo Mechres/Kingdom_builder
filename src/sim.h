@@ -79,6 +79,12 @@ typedef enum {
     VILLAGER_TYPE_SCHOLAR = 3
 } VillagerType;
 
+typedef enum {
+    WORK_POLICY_BALANCED = 0,
+    WORK_POLICY_FOOD = 1,
+    WORK_POLICY_INDUSTRY = 2
+} VillagerWorkPolicy;
+
 typedef struct {
     bool active;
     bool hasJob;
@@ -193,6 +199,7 @@ void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY);
 void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W][MAP_H]);
 int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource resources[MAX_HARVESTABLE]);
 void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP_W][MAP_H]);
+void ApplyVillagerWorkPolicy(Villager villagers[MAX_VILLAGERS], VillagerWorkPolicy policy, bool forceFoodEmergency);
 
 // Pathfinding
 typedef struct {

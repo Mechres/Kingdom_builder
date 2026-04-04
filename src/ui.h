@@ -83,6 +83,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        Age age, int screenWidth, int screenHeight);
 
 // Game state screens

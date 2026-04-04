@@ -109,6 +109,8 @@ int main(void) {
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
     Villager villagers[MAX_VILLAGERS] = {0};
     BuildMode buildMode = BUILD_HUT;
+    VillagerWorkPolicy workPolicy = WORK_POLICY_BALANCED;
+    bool emergencyFoodPolicy = false;
     DragPlacementState dragState = {0};
     InitializeDragPlacement(&dragState);
     GameSettings settings = {0};
@@ -782,6 +784,19 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
             }
+            if (IsKeyPressed(KEY_F)) {
+                workPolicy = WORK_POLICY_FOOD;
+                snprintf(statusMessage, sizeof(statusMessage), "Work policy set: FOOD priority");
+                statusTimer = 1.7f;
+            } else if (IsKeyPressed(KEY_I)) {
+                workPolicy = WORK_POLICY_INDUSTRY;
+                snprintf(statusMessage, sizeof(statusMessage), "Work policy set: INDUSTRY priority");
+                statusTimer = 1.7f;
+            } else if (IsKeyPressed(KEY_B)) {
+                workPolicy = WORK_POLICY_BALANCED;
+                snprintf(statusMessage, sizeof(statusMessage), "Work policy set: BALANCED");
+                statusTimer = 1.7f;
+            }
         }
 
         int hutCount = CountHuts(huts);
@@ -1003,6 +1018,9 @@ int main(void) {
                     villagerCount++;
                 }
             }
+
+            emergencyFoodPolicy = (villagerCount > 0 && food < villagerCount);
+            ApplyVillagerWorkPolicy(villagers, workPolicy, emergencyFoodPolicy);
 
             // Check for starvation: if food is less than population, we can't fully feed everyone
             if (villagerCount > 0 && food < villagerCount) {
@@ -1435,6 +1453,7 @@ int main(void) {
                          ore, goods,
                          smelterOutput, workshopOutput,
                          smelterBlocked, workshopBlocked,
+                         workPolicy, emergencyFoodPolicy,
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
