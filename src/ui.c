@@ -186,20 +186,21 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     Color seasonColor = (season == SEASON_WINTER) ? (Color){100, 150, 200, 255} : (Color){82, 66, 51, 255};
     
     // Modern gradient background panel
-    DrawRectangle(16, 16, 680, 108, (Color){40, 35, 30, 240});
-    DrawRectangle(16, 16, 680, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(16, 16, 680, 108, (Color){150, 120, 80, 200});
+    DrawRectangle(16, 16, 720, 108, (Color){40, 35, 30, 240});
+    DrawRectangle(16, 16, 720, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(16, 16, 720, 108, (Color){150, 120, 80, 200});
     
     // Title with better spacing
     DrawText("KINGDOM BUILDER", 28, 26, 20, (Color){255, 200, 100, 255});
     
     // Age and Season on same line, right-aligned
-    int ageLen = TextLength(TextFormat("Age: %s | Season: %s", ageName, seasonName));
-    DrawText(TextFormat("Age: %s | Season: %s", ageName, seasonName), 680 - ageLen - 20, 30, 12, seasonColor);
+    const char *ageSeasonText = TextFormat("Age: %s | Season: %s", ageName, seasonName);
+    int agePx = MeasureText(ageSeasonText, 12);
+    DrawText(ageSeasonText, 16 + 720 - agePx - 20, 30, 12, seasonColor);
     
     // Resource display with better organization
     int resY = 56;
-    int resSpacing = 150;
+    int resSpacing = 165;
     int resX = 28;
     
     // Food (Green icon indicator)
@@ -823,7 +824,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int defense, float defenseResearch, 
                        Age age, int screenWidth, int screenHeight) {
     // Bottom bar dimensions (like AoE)
-    int barHeight = 70;
+    int barHeight = 82;
     int barY = screenHeight - barHeight;
     
     // Draw background bar with better definition
@@ -832,9 +833,10 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawRectangleLines(0, barY, screenWidth, barHeight, (Color){150, 120, 80, 150});
     
     int sectionX = 16;
-    int labelY = barY + 6;
-    int valueY = barY + 22;
-    int colSpacing = 45;
+    int labelY = barY + 7;
+    int valueY = barY + 26;
+    int subLabelY = barY + 50;
+    int colSpacing = 56;
     
     // === SECTION 1: Resources ===
     DrawText("RESOURCES", sectionX, labelY, 10, (Color){255, 200, 100, 255});
@@ -857,12 +859,12 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawText(TextFormat("%d", metal), sectionX + colSpacing * 3 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
     
     // Resource labels below numbers (small)
-    DrawText("F", sectionX + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
-    DrawText("W", sectionX + colSpacing + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
-    DrawText("S", sectionX + colSpacing * 2 + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
-    DrawText("M", sectionX + colSpacing * 3 + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
+    DrawText("Food", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawText("Wood", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     
-    sectionX += 230;
+    sectionX += 272;
     
     // === SECTION 2: Combat Status ===
     if (waveCount > 0) {
@@ -871,48 +873,49 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
         // Militia
         DrawCircle(sectionX + 6, valueY + 1, 3, (Color){50, 120, 200, 255});
         DrawText(TextFormat("%d", militiaCount), sectionX + 16, valueY - 4, 13, (Color){50, 120, 200, 255});
-        DrawText("M", sectionX + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
+        DrawText("Militia", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Barbarians
         DrawCircle(sectionX + colSpacing + 6, valueY + 1, 3, (Color){200, 80, 80, 255});
         DrawText(TextFormat("%d", barbarianCount), sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 80, 80, 255});
-        DrawText("E", sectionX + colSpacing + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
+        DrawText("Enemy", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Wave
         DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){255, 200, 80, 255});
         DrawText(TextFormat("%d", waveCount), sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){255, 200, 80, 255});
-        DrawText("W", sectionX + colSpacing * 2 + 18, valueY + 10, 8, (Color){150, 150, 150, 200});
+        DrawText("Wave", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     }
     
-    sectionX += 190;
+    sectionX += 220;
     
     // === SECTION 3: Research Status ===
     if (age >= AGE_BRONZE) {
         DrawText("RESEARCH", sectionX, labelY, 10, (Color){150, 200, 150, 255});
         
-        int resX = sectionX;
+        int researchX = sectionX;
+        int researchSpacing = 64;
         
         // Farming
         Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
         const char *farmStatus = (advancedFarming == 2) ? "✓" : (advancedFarming == 1) ? "↻" : "-";
-        DrawCircle(resX + 4, valueY + 1, 2, farmColor);
-        DrawText(farmStatus, resX + 11, valueY - 4, 12, farmColor);
-        DrawText("F", resX + 14, valueY + 10, 8, (Color){150, 150, 150, 200});
+        DrawCircle(researchX + 4, valueY + 1, 2, farmColor);
+        DrawText(farmStatus, researchX + 12, valueY - 4, 12, farmColor);
+        DrawText("Farm", researchX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Metal
         Color metalColor = (metalworking == 2) ? (Color){100, 200, 100, 255} : (metalworking == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
         const char *metalStatus = (metalworking == 2) ? "✓" : (metalworking == 1) ? "↻" : "-";
-        DrawCircle(resX + colSpacing + 4, valueY + 1, 2, metalColor);
-        DrawText(metalStatus, resX + colSpacing + 11, valueY - 4, 12, metalColor);
-        DrawText("M", resX + colSpacing + 14, valueY + 10, 8, (Color){150, 150, 150, 200});
+        DrawCircle(researchX + researchSpacing + 4, valueY + 1, 2, metalColor);
+        DrawText(metalStatus, researchX + researchSpacing + 12, valueY - 4, 12, metalColor);
+        DrawText("Metal", researchX + researchSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Defense (Medieval+)
         if (age >= AGE_MEDIEVAL) {
             Color defenseColor = (defense == 2) ? (Color){100, 200, 100, 255} : (defense == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
             const char *defenseStatus = (defense == 2) ? "✓" : (defense == 1) ? "↻" : "-";
-            DrawCircle(resX + colSpacing * 2 + 4, valueY + 1, 2, defenseColor);
-            DrawText(defenseStatus, resX + colSpacing * 2 + 11, valueY - 4, 12, defenseColor);
-            DrawText("D", resX + colSpacing * 2 + 14, valueY + 10, 8, (Color){150, 150, 150, 200});
+            DrawCircle(researchX + researchSpacing * 2 + 4, valueY + 1, 2, defenseColor);
+            DrawText(defenseStatus, researchX + researchSpacing * 2 + 12, valueY - 4, 12, defenseColor);
+            DrawText("Defense", researchX + researchSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         }
     }
 }
