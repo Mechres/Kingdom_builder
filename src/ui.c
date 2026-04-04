@@ -42,7 +42,7 @@ BuildMenuButtons InitializeBuildMenuButtons(void) {
 
 QuickActionButtons InitializeQuickActionButtons(int screenWidth, int screenHeight) {
     QuickActionButtons buttons;
-    int baseY = 194;  // Below build menu
+    int baseY = 132;  // Tight to top HUD
     int baseX = 28;
     int btnW = 122;
     int btnH = 28;
@@ -186,7 +186,8 @@ BuildMode HandleQuickActionClicks(QuickActionButtons buttons, Vector2 mouse, boo
         buttonClicked = true;
     }
     if (IsMouseOverRect(buttons.settings, mouse)) {
-        *showSettings = !*showSettings;
+        *showSettings = false;
+        *currentMenu = MENU_SETTINGS;
         buttonClicked = true;
     }
     
@@ -367,7 +368,14 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
 
 void DrawStatusMessage(const char* msg) {
     if (msg == NULL || msg[0] == '\0') return;
-    DrawText(msg, 560, 28, 18, (Color){255, 200, 100, 255});
+    int panelW = 700;
+    int panelH = 34;
+    int panelX = (1280 - panelW) / 2;
+    int panelY = 174;
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 230});
+    DrawRectangle(panelX, panelY, panelW, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    DrawText(msg, panelX + 14, panelY + 9, 14, (Color){255, 200, 100, 255});
 }
 
 void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight) {
@@ -384,30 +392,27 @@ void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight) {
 
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth) {
     if (isStarving && noFood) {
-        // Critical alert - compact and centered
-        int panelW = 500;
-        int panelH = 50;
+        int panelW = 700;
+        int panelH = 40;
         int panelX = (screenWidth - panelW) / 2;
-        int panelY = screenHeight - 80;
+        int panelY = 174;
         
         DrawRectangle(panelX, panelY, panelW, panelH, (Color){139, 40, 40, 240});
         DrawRectangle(panelX, panelY, panelW, 3, (Color){255, 100, 100, 255});
         DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){200, 80, 80, 200});
         
-        DrawText("⚠ NO FOOD - BUILD GATHERERS!", panelX + 20, panelY + 12, 18, (Color){255, 150, 150, 255});
-        DrawText("Villages starving: population will decline", panelX + 20, panelY + 32, 12, (Color){255, 200, 200, 200});
+        DrawText("NO FOOD - BUILD GATHERERS! Population will decline", panelX + 14, panelY + 12, 14, (Color){255, 150, 150, 255});
     } else if (isStarving) {
-        // Caution alert - compact and centered
-        int panelW = 500;
-        int panelH = 40;
+        int panelW = 700;
+        int panelH = 34;
         int panelX = (screenWidth - panelW) / 2;
-        int panelY = screenHeight - 60;
+        int panelY = 174;
         
         DrawRectangle(panelX, panelY, panelW, panelH, (Color){120, 90, 40, 240});
         DrawRectangle(panelX, panelY, panelW, 3, (Color){255, 180, 80, 255});
         DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){200, 140, 80, 200});
         
-        DrawText("⚠ LOW FOOD - Production declining!", panelX + 20, panelY + 12, 14, (Color){255, 220, 150, 255});
+        DrawText("LOW FOOD - Production declining", panelX + 14, panelY + 9, 14, (Color){255, 220, 150, 255});
     }
 }
 
@@ -481,47 +486,47 @@ void DrawDifficultyMenu(int screenW, int screenH) {
     // Title
     DrawText("SELECT DIFFICULTY", panelX + 40, panelY + 20, 24, (Color){255, 200, 100, 255});
     
-    // Difficulty options
+    // Difficulty options (mouse-first)
     int optionY = panelY + 80;
     int optionSpacing = 70;
     
-    // EASY (Press 1)
+    // EASY
     Color easyColor = IsKeyDown(KEY_ONE) ? (Color){100, 200, 100, 255} : (Color){100, 200, 100, 200};
     DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_ONE) ? (Color){60, 100, 60, 200} : (Color){40, 70, 40, 150});
     DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, easyColor);
-    DrawText("1", panelX + 39, optionY + 2, 16, easyColor);
+    DrawText("E", panelX + 39, optionY + 2, 16, easyColor);
     DrawText("EASY", panelX + 70, optionY, 18, easyColor);
     DrawText("Relaxed, forgiving gameplay", panelX + 70, optionY + 22, 12, (Color){150, 200, 150, 200});
     
-    // NORMAL (Press 2)
+    // NORMAL
     optionY += optionSpacing;
     Color normalColor = IsKeyDown(KEY_TWO) ? (Color){200, 200, 100, 255} : (Color){200, 200, 100, 200};
     DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_TWO) ? (Color){100, 100, 60, 200} : (Color){70, 70, 40, 150});
     DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, normalColor);
-    DrawText("2", panelX + 39, optionY + 2, 16, normalColor);
+    DrawText("N", panelX + 39, optionY + 2, 16, normalColor);
     DrawText("NORMAL", panelX + 70, optionY, 18, normalColor);
     DrawText("Balanced challenge", panelX + 70, optionY + 22, 12, (Color){200, 200, 150, 200});
     
-    // HARD (Press 3)
+    // HARD
     optionY += optionSpacing;
     Color hardColor = IsKeyDown(KEY_THREE) ? (Color){200, 100, 100, 255} : (Color){200, 100, 100, 200};
     DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_THREE) ? (Color){100, 60, 60, 200} : (Color){70, 40, 40, 150});
     DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, hardColor);
-    DrawText("3", panelX + 39, optionY + 2, 16, hardColor);
+    DrawText("H", panelX + 39, optionY + 2, 16, hardColor);
     DrawText("HARD", panelX + 70, optionY, 18, hardColor);
     DrawText("Intense and punishing", panelX + 70, optionY + 22, 12, (Color){200, 150, 150, 200});
     
-    // DEV MODE (Press 0) - FOR TESTING ONLY - REMOVE BEFORE RELEASE
+    // DEV MODE
     optionY += optionSpacing;
     Color devColor = IsKeyDown(KEY_ZERO) ? (Color){150, 150, 255, 255} : (Color){150, 150, 255, 200};
     DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_ZERO) ? (Color){80, 80, 150, 200} : (Color){60, 60, 100, 150});
     DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, devColor);
-    DrawText("0", panelX + 39, optionY + 2, 16, devColor);
+    DrawText("D", panelX + 39, optionY + 2, 16, devColor);
     DrawText("DEV MODE", panelX + 70, optionY, 18, devColor);
     DrawText("Test Medieval Age immediately", panelX + 70, optionY + 22, 12, (Color){180, 180, 200, 200});
     
     // Instructions
-    DrawText("Press 1, 2, 3, or 0 to select", panelX + 40, panelY + panelH - 40, 14, (Color){150, 150, 150, 200});
+    DrawText("Click a difficulty to start", panelX + 40, panelY + panelH - 40, 14, (Color){150, 150, 150, 200});
 }
 
 void DrawMainMenu(int screenW, int screenH) {
@@ -530,7 +535,7 @@ void DrawMainMenu(int screenW, int screenH) {
     
     // Menu panel - larger for better visual impact
     int panelW = 420;
-    int panelH = 460;
+    int panelH = 340;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
@@ -542,52 +547,40 @@ void DrawMainMenu(int screenW, int screenH) {
     // Title with better styling
     DrawText("⚔ KINGDOM BUILDER ⚔", panelX + 20, panelY + 15, 22, (Color){255, 200, 100, 255});
     
-    // Menu options with better organization
+    // Mouse-centric pause options
     int optionY = panelY + 70;
     int optionSpacing = 60;
     
-    // B - BUILD
-    Color buildColor = IsKeyDown(KEY_B) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_B) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, buildColor);
-    DrawText("B", panelX + 39, optionY + 2, 14, buildColor);
+    // SAVE/LOAD
+    Color saveBtnColor = (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, saveBtnColor);
+    DrawText("V", panelX + 39, optionY + 2, 14, saveBtnColor);
+    DrawText("SAVE / LOAD", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Manage save slots", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
-    DrawText("BUILD", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
-    DrawText("Select and place buildings", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
-    
-    // R - RESEARCH
+    // SETTINGS
     optionY += optionSpacing;
-    Color researchColor = IsKeyDown(KEY_RIGHT_BRACKET) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_RIGHT_BRACKET) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, researchColor);
-    DrawText("R", panelX + 39, optionY + 2, 14, researchColor);
-    
-    DrawText("RESEARCH", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
-    DrawText("Develop new technologies", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
-    
-    // S - SETTINGS
-    optionY += optionSpacing;
-    Color settingsColor = IsKeyDown(KEY_S) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_S) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
+    Color settingsColor = (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
     DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, settingsColor);
     DrawText("S", panelX + 39, optionY + 2, 14, settingsColor);
     
     DrawText("SETTINGS", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
     DrawText("Game options and toggles", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
-    // Ctrl+S - QUICK SAVE
+    // RESUME
     optionY += optionSpacing;
-    Color saveBtnColor = (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyDown(KEY_S)) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyDown(KEY_S)) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, saveBtnColor);
-    DrawText("V", panelX + 39, optionY + 2, 14, saveBtnColor);
-    
-    DrawText("SAVE", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
-    DrawText("Save or load your game", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    Color resumeColor = (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, resumeColor);
+    DrawText("R", panelX + 39, optionY + 2, 14, resumeColor);
+    DrawText("RESUME", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Return to the game", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
     // Instructions at bottom with separator
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("ESC - Close menu and resume", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Click an option, or press ESC to resume", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH) {
@@ -825,7 +818,7 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
         
         // Slot number and info
         DrawText(TextFormat("Slot %d", i), col1X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
-        DrawText(TextFormat("[Ctrl+%d]", i), col1X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
+        DrawText("Click to save", col1X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
         
         slotY += slotSpacing;
     }
@@ -843,7 +836,7 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
         
         // Slot number and info
         DrawText(TextFormat("Slot %d", i), col2X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
-        DrawText(TextFormat("[Alt+%d]", i), col2X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
+        DrawText("Click to load", col2X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
         
         slotY += slotSpacing;
     }
@@ -854,14 +847,10 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
 }
 
 MenuState HandleMenuInput(MenuState currentMenu) {
-    // From main menu
     if (currentMenu == MENU_MAIN) {
-        if (IsKeyPressed(KEY_B)) return MENU_BUILD;
-        if (IsKeyPressed(KEY_RIGHT_BRACKET)) return MENU_RESEARCH;  // Using ] for research in menu (R is taken)
         if (IsKeyPressed(KEY_S)) return MENU_SETTINGS;
-        if (IsKeyPressed(KEY_V)) return MENU_SAVE;  // V for saVe
+        if (IsKeyPressed(KEY_V)) return MENU_SAVE;
     }
-    
     return currentMenu;
 }
 

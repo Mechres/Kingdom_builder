@@ -195,6 +195,51 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "DEV MODE: Medieval Age unlocked. Barracks added for testing!");
                 statusTimer = 3.0f;
             }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                Vector2 menuMouse = GetMousePosition();
+                int panelW = 420;
+                int panelH = 360;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                int optionY = panelY + 80;
+                int optionSpacing = 70;
+                Rectangle easyRect = {(float)(panelX + 20), (float)(optionY - 8), (float)(panelW - 40), 46.0f};
+                Rectangle normalRect = {(float)(panelX + 20), (float)(optionY + optionSpacing - 8), (float)(panelW - 40), 46.0f};
+                Rectangle hardRect = {(float)(panelX + 20), (float)(optionY + optionSpacing * 2 - 8), (float)(panelW - 40), 46.0f};
+                Rectangle devRect = {(float)(panelX + 20), (float)(optionY + optionSpacing * 3 - 8), (float)(panelW - 40), 46.0f};
+                if (CheckCollisionPointRec(menuMouse, easyRect)) {
+                    gameDifficulty = DIFFICULTY_EASY;
+                    difficultyModifier = DIFFICULTY_EASY_MODIFIER;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: EASY - Game is more forgiving. Starting campfire provided!");
+                    statusTimer = 3.0f;
+                    campfires[EASY_MODE_START_CAMPFIRE_X][EASY_MODE_START_CAMPFIRE_Y] = true;
+                } else if (CheckCollisionPointRec(menuMouse, normalRect)) {
+                    gameDifficulty = DIFFICULTY_NORMAL;
+                    difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: NORMAL - Balanced challenge");
+                    statusTimer = 3.0f;
+                } else if (CheckCollisionPointRec(menuMouse, hardRect)) {
+                    gameDifficulty = DIFFICULTY_HARD;
+                    difficultyModifier = DIFFICULTY_HARD_MODIFIER;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: HARD - Intense challenge");
+                    statusTimer = 3.0f;
+                } else if (CheckCollisionPointRec(menuMouse, devRect)) {
+                    gameDifficulty = DIFFICULTY_NORMAL;
+                    difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                    currentMenu = MENU_NONE;
+                    currentAge = AGE_MEDIEVAL;
+                    food = 100;
+                    wood = 80;
+                    stone = 60;
+                    metal = 30;
+                    barracks[15][15] = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "DEV MODE: Medieval Age unlocked. Barracks added for testing!");
+                    statusTimer = 3.0f;
+                }
+            }
         }
 
         float panSpeed = 500.0f * dt / zoom;
@@ -688,6 +733,28 @@ int main(void) {
             }
         }
         
+        if (currentMenu == MENU_MAIN && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+            int panelW = 420;
+            int panelH = 340;
+            int panelX = (SCREEN_WIDTH - panelW) / 2;
+            int panelY = (SCREEN_HEIGHT - panelH) / 2;
+            Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+            int optionY = panelY + 70;
+            int optionSpacing = 60;
+            Rectangle saveRect = {(float)(panelX + 20), (float)(optionY - 6), (float)(panelW - 40), 44.0f};
+            Rectangle settingsRect = {(float)(panelX + 20), (float)(optionY + optionSpacing - 6), (float)(panelW - 40), 44.0f};
+            Rectangle resumeRect = {(float)(panelX + 20), (float)(optionY + optionSpacing * 2 - 6), (float)(panelW - 40), 44.0f};
+            if (!CheckCollisionPointRec(mouse, panelRect)) {
+                currentMenu = MENU_NONE;
+            } else if (CheckCollisionPointRec(mouse, saveRect)) {
+                currentMenu = MENU_SAVE;
+            } else if (CheckCollisionPointRec(mouse, settingsRect)) {
+                currentMenu = MENU_SETTINGS;
+            } else if (CheckCollisionPointRec(mouse, resumeRect)) {
+                currentMenu = MENU_NONE;
+            }
+        }
+        
         // Handle research activation from RESEARCH menu (1-3 keys)
         if (currentMenu == MENU_RESEARCH) {
             if (IsKeyPressed(KEY_ONE) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
@@ -733,78 +800,7 @@ int main(void) {
             }
         }
         
-        // Handle save/load from SAVE menu
-        if (currentMenu == MENU_SAVE) {
-            // Save slots: Ctrl+1 through Ctrl+5
-            if (IsKeyDown(KEY_LEFT_CONTROL)) {
-                if (IsKeyPressed(KEY_ONE)) {
-                    SaveGameToSlot(0);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 1");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_TWO)) {
-                    SaveGameToSlot(1);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 2");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_THREE)) {
-                    SaveGameToSlot(2);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 3");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_FOUR)) {
-                    SaveGameToSlot(3);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 4");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_FIVE)) {
-                    SaveGameToSlot(4);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 5");
-                    statusTimer = 2.0f;
-                }
-            }
-            // Load slots: Alt+1 through Alt+5
-            else if (IsKeyDown(KEY_LEFT_ALT)) {
-                if (IsKeyPressed(KEY_ONE)) {
-                    LoadGameFromSlot(0);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 1");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_TWO)) {
-                    LoadGameFromSlot(1);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 2");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_THREE)) {
-                    LoadGameFromSlot(2);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 3");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_FOUR)) {
-                    LoadGameFromSlot(3);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 4");
-                    statusTimer = 2.0f;
-                } else if (IsKeyPressed(KEY_FIVE)) {
-                    LoadGameFromSlot(4);
-                    currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 5");
-                    statusTimer = 2.0f;
-                }
-            }
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                int panelW = 500;
-                int panelH = 400;
-                int panelX = (SCREEN_WIDTH - panelW) / 2;
-                int panelY = (SCREEN_HEIGHT - panelH) / 2;
-                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
-                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
-                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
-                    currentMenu = MENU_NONE;
-                }
-            }
-        }
+        // Save/load interactions handled as mouse clicks in menu draw pass.
 
         // Quit: Ctrl+Q only (don't use WindowShouldClose() as it also detects ESC)
         if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Q)) {
@@ -1902,6 +1898,42 @@ int main(void) {
             }
         } else if (currentMenu == MENU_SAVE) {
             DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                int panelW = 500;
+                int panelH = 400;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
+                } else {
+                    int colWidth = (panelW - 60) / 2;
+                    int col1X = panelX + 20;
+                    int col2X = panelX + 20 + colWidth + 20;
+                    int contentY = panelY + 65;
+                    int slotY = contentY + 40;
+                    int slotSpacing = 50;
+                    for (int i = 0; i < 5; i++) {
+                        Rectangle saveSlot = {(float)col1X, (float)(slotY + i * slotSpacing), (float)colWidth, 40.0f};
+                        Rectangle loadSlot = {(float)col2X, (float)(slotY + i * slotSpacing), (float)colWidth, 40.0f};
+                        if (CheckCollisionPointRec(mouse, saveSlot)) {
+                            SaveGameToSlot(i);
+                            currentMenu = MENU_NONE;
+                            snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot %d", i + 1);
+                            statusTimer = 2.0f;
+                            break;
+                        }
+                        if (CheckCollisionPointRec(mouse, loadSlot)) {
+                            LoadGameFromSlot(i);
+                            currentMenu = MENU_NONE;
+                            snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot %d", i + 1);
+                            statusTimer = 2.0f;
+                            break;
+                        }
+                    }
+                }
+            }
         }
         
         // Draw victory screen
