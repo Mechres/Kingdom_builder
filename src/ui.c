@@ -340,6 +340,58 @@ void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int scre
 }
 
 // Menu system functions
+void DrawDifficultyMenu(int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 200});
+    
+    // Menu panel
+    int panelW = 420;
+    int panelH = 360;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    
+    // Title
+    DrawText("SELECT DIFFICULTY", panelX + 40, panelY + 20, 24, (Color){255, 200, 100, 255});
+    
+    // Difficulty options
+    int optionY = panelY + 80;
+    int optionSpacing = 70;
+    
+    // EASY (Press 1)
+    Color easyColor = IsKeyDown(KEY_ONE) ? (Color){100, 200, 100, 255} : (Color){100, 200, 100, 200};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_ONE) ? (Color){60, 100, 60, 200} : (Color){40, 70, 40, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, easyColor);
+    DrawText("1", panelX + 39, optionY + 2, 16, easyColor);
+    DrawText("EASY", panelX + 70, optionY, 18, easyColor);
+    DrawText("Relaxed, forgiving gameplay", panelX + 70, optionY + 22, 12, (Color){150, 200, 150, 200});
+    
+    // NORMAL (Press 2)
+    optionY += optionSpacing;
+    Color normalColor = IsKeyDown(KEY_TWO) ? (Color){200, 200, 100, 255} : (Color){200, 200, 100, 200};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_TWO) ? (Color){100, 100, 60, 200} : (Color){70, 70, 40, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, normalColor);
+    DrawText("2", panelX + 39, optionY + 2, 16, normalColor);
+    DrawText("NORMAL", panelX + 70, optionY, 18, normalColor);
+    DrawText("Balanced challenge", panelX + 70, optionY + 22, 12, (Color){200, 200, 150, 200});
+    
+    // HARD (Press 3)
+    optionY += optionSpacing;
+    Color hardColor = IsKeyDown(KEY_THREE) ? (Color){200, 100, 100, 255} : (Color){200, 100, 100, 200};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_THREE) ? (Color){100, 60, 60, 200} : (Color){70, 40, 40, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, hardColor);
+    DrawText("3", panelX + 39, optionY + 2, 16, hardColor);
+    DrawText("HARD", panelX + 70, optionY, 18, hardColor);
+    DrawText("Intense and punishing", panelX + 70, optionY + 22, 12, (Color){200, 150, 150, 200});
+    
+    // Instructions
+    DrawText("Press 1, 2, or 3 to select difficulty", panelX + 40, panelY + panelH - 40, 14, (Color){150, 150, 150, 200});
+}
+
 void DrawMainMenu(int screenW, int screenH) {
     // Dark overlay
     DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});

@@ -368,7 +368,8 @@ void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP
         if (villagers[i].energy < 0.0f) villagers[i].energy = 0.0f;
         
         // If very hungry or exhausted, prioritize those needs
-        if (villagers[i].hunger > VILLAGER_HUNGER_CRITICAL) {
+        // But allow work while moderately hungry to avoid starvation spiral
+        if (villagers[i].hunger > 95.0f) {  // Only force eating when critically desperate
             // Need to eat - travel to campfire
             if (villagers[i].state != VILLAGER_TRAVEL_EAT && villagers[i].state != VILLAGER_EAT) {
                 villagers[i].state = VILLAGER_TRAVEL_EAT;

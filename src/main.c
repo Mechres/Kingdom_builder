@@ -6,6 +6,7 @@
 #include "save.h"
 #include "combat.h"
 #include "config.h"
+#include "balance.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -77,7 +78,9 @@ int main(void) {
     bool shouldQuit = false;  // Custom quit flag instead of relying on WindowShouldClose() for ESC
     
     // Menu system
-    MenuState currentMenu = MENU_NONE;
+    MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
+    GameDifficulty gameDifficulty = DIFFICULTY_NORMAL;
+    float difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
     Age currentAge = AGE_STONE;
     char ageUpTitle[64] = "Age Up Complete";
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
@@ -109,6 +112,31 @@ int main(void) {
         }
         if (IsAudioDeviceReady() && IsMusicStreamPlaying(gAudioCache.battleMusic)) {
             UpdateMusicStream(gAudioCache.battleMusic);
+        }
+
+        // Handle difficulty selection menu
+        if (currentMenu == MENU_DIFFICULTY) {
+            if (IsKeyPressed(KEY_ONE)) {
+                gameDifficulty = DIFFICULTY_EASY;
+                difficultyModifier = DIFFICULTY_EASY_MODIFIER;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: EASY - Game is more forgiving. Starting campfire provided!");
+                statusTimer = 3.0f;
+                // Easy mode: Place a starting campfire at center of map for comfort
+                campfires[EASY_MODE_START_CAMPFIRE_X][EASY_MODE_START_CAMPFIRE_Y] = true;
+            } else if (IsKeyPressed(KEY_TWO)) {
+                gameDifficulty = DIFFICULTY_NORMAL;
+                difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: NORMAL - Balanced challenge");
+                statusTimer = 3.0f;
+            } else if (IsKeyPressed(KEY_THREE)) {
+                gameDifficulty = DIFFICULTY_HARD;
+                difficultyModifier = DIFFICULTY_HARD_MODIFIER;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: HARD - Intense challenge");
+                statusTimer = 3.0f;
+            }
         }
 
         float panSpeed = 500.0f * dt / zoom;
@@ -177,6 +205,9 @@ int main(void) {
         // Update combat system
         int total_resources = food + wood + stone + metal;
         UpdateCombat(&combat, currentAge, total_resources, dt);
+        
+        // Apply game difficulty modifier to combat difficulty
+        combat.difficulty_multiplier *= difficultyModifier;
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
@@ -844,26 +875,18 @@ int main(void) {
 
             int workingGatherers = CountWorkersAtGatherers(villagers);
 
-            food += 1;
-            wood += 1;
+            // Base resource generation (modified by difficulty)
+            // Note: Difficulty modifier is already applied in production formulas, so skip base generation
+            // food += (int)(1 * difficultyModifier);  // Don't apply here - it gets lost due to int casting
+            wood += (int)(BASE_WOOD_GENERATION * difficultyModifier);
             if (currentAge >= AGE_BRONZE) {
-                stone += 1;
+                stone += (int)(BASE_STONE_GENERATION * difficultyModifier);
             }
 
-            int foodProduction = workingGatherers * 3 + campfireCount;
+            int foodProduction = workingGatherers * GATHERER_FOOD_PRODUCTION + campfireCount * CAMPFIRE_FOOD_BONUS;
             if (currentSeason == SEASON_WINTER) {
-                foodProduction = (int)(foodProduction * WINTER_FOOD_PRODUCTION_PENALTY);
+                foodProduction = (int)(foodProduction * WINTER_FOOD_PENALTY);
             }
-            
-            // Physical harvesting: each working gatherer harvests from trees
-            int treesHarvested = 0;
-            for (int g = 0; g < workingGatherers && treesHarvested < workingGatherers; g++) {
-                if (TryHarvestResource(resources, 0, 0, RESOURCE_TREE)) {
-                    treesHarvested++;
-                }
-            }
-            
-            foodProduction = treesHarvested * 3 + campfireCount;
             
             // Calculate specialist bonuses
             int farmerCount = 0, minerCount = 0, scholarCount = 0;
@@ -875,10 +898,10 @@ int main(void) {
                 }
             }
             
-            // Farmer bonus: +20% food production (+30% if advanced farming researched)
+            // Farmer bonus: applies multiplier based on research
             if (farmerCount > 0) {
-                float foodBonus = 1.2f;
-                if (advancedFarming == 2) foodBonus = 1.3f;
+                float foodBonus = FARMER_BONUS_MULTIPLIER;
+                if (advancedFarming == 2) foodBonus = FARMER_BONUS_WITH_RESEARCH;
                 foodProduction = (int)(foodProduction * foodBonus);
             }
             
@@ -972,7 +995,7 @@ int main(void) {
                 }
             }
 
-            int upkeep = hutCount / 2 + gathererCount;
+            int upkeep = (int)(hutCount * BUILDING_UPKEEP_HUT + gathererCount * BUILDING_UPKEEP_GATHERER);
             food -= upkeep;
             if (food < 0) food = 0;
 
@@ -1097,7 +1120,8 @@ int main(void) {
 
             for (int i = 0; i < MAX_VILLAGERS && food > 0; i++) {
                 if (villagers[i].active) {
-                    food -= 1;
+                    // Difficulty modifies consumption: easier = less, harder = more
+                    food -= (int)(VILLAGER_FOOD_CONSUMPTION / difficultyModifier);
                 }
             }
 
@@ -1394,6 +1418,9 @@ int main(void) {
         // Draw floating text effects
         DrawFloatingTexts(&floatingTexts, zoom, camOffset);
         
+        // Draw combat units (militia and barbarians)
+        DrawCombatUnits(&combat, zoom, camOffset);
+        
         // Draw starvation warning
         DrawStarvationWarning(isStarving, food == 0, food, villagerCount, SCREEN_HEIGHT, SCREEN_WIDTH);
         
@@ -1404,7 +1431,9 @@ int main(void) {
         DrawAgeUpScreen(showAgeUpScreen, ageUpTitle, ageUpSubtitle, ageContinueButton, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
-        if (currentMenu == MENU_MAIN) {
+        if (currentMenu == MENU_DIFFICULTY) {
+            DrawDifficultyMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_MAIN) {
             DrawMainMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_BUILD) {
             DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);

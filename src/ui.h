@@ -7,11 +7,12 @@
 // Menu state enum
 typedef enum {
     MENU_NONE = 0,
-    MENU_MAIN = 1,
-    MENU_BUILD = 2,
-    MENU_RESEARCH = 3,
-    MENU_SETTINGS = 4,
-    MENU_SAVE = 5
+    MENU_DIFFICULTY = 1,
+    MENU_MAIN = 2,
+    MENU_BUILD = 3,
+    MENU_RESEARCH = 4,
+    MENU_SETTINGS = 5,
+    MENU_SAVE = 6
 } MenuState;
 
 // UI state structures
@@ -58,6 +59,7 @@ void DrawAgeUpScreen(bool showScreen, const char* title, const char* subtitle, R
 void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int screenH);
 
 // Menu system
+void DrawDifficultyMenu(int screenW, int screenH);
 void DrawMainMenu(int screenW, int screenH);
 void DrawBuildMenu(Age currentAge, int screenW, int screenH);
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH);

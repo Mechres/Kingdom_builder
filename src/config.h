@@ -74,4 +74,16 @@
 #define MEDIEVAL_AGE_BARRACKS_COUNT 2
 #define MEDIEVAL_AGE_MILITIA_BONUS 5.0f  // Stability bonus per militia
 
+// Difficulty settings (applied as multipliers)
+typedef enum {
+    DIFFICULTY_EASY = 0,
+    DIFFICULTY_NORMAL = 1,
+    DIFFICULTY_HARD = 2
+} GameDifficulty;
+
+// Difficulty modifiers (affect resource generation, combat, population needs)
+#define DIFFICULTY_EASY_MODIFIER 0.6f      // 40% easier
+#define DIFFICULTY_NORMAL_MODIFIER 1.0f    // Standard
+#define DIFFICULTY_HARD_MODIFIER 1.5f      // 50% harder
+
 #endif // CONFIG_H

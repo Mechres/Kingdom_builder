@@ -30,7 +30,7 @@ typedef struct {
 } Unit;
 
 // Combat system state
-typedef struct {
+typedef struct CombatSystem {
     Unit units[MAX_UNITS];      // All units (militia + barbarians)
     int unit_count;             // Current number of active units
     int barbarian_spawn_timer;  // Ticks until next barbarian spawns

@@ -1,4 +1,5 @@
 #include "render.h"
+#include "combat.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -354,6 +355,53 @@ void UnloadTextureCache(TextureCache *cache) {
     UnloadTexture(cache->villager);
     UnloadTexture(cache->monument);
     cache->loaded = false;
+}
+
+// Combat unit rendering
+void DrawCombatUnits(struct CombatSystem *combat, float zoom, Vec2 camOffset) {
+    if (!combat || combat->unit_count == 0) return;
+    
+    for (int i = 0; i < combat->unit_count; i++) {
+        Unit *u = &combat->units[i];
+        if (!u->alive || u->hp <= 0) continue;
+        
+        // Convert grid position to screen position with smooth interpolation
+        float worldX = (float)u->x + u->sub_x;
+        float worldY = (float)u->y + u->sub_y;
+        Vec2 screenPos = GridToScreen((int)worldX, (int)worldY, zoom, camOffset);
+        
+        // Determine unit color and size
+        Color unitColor;
+        float unitRadius;
+        if (u->type == UNIT_TYPE_MILITIA) {
+            unitColor = (Color){50, 120, 200, 255};  // Blue for militia
+            unitRadius = 4.0f * zoom;
+        } else {
+            unitColor = (Color){200, 80, 80, 255};   // Red for barbarians
+            unitRadius = 3.5f * zoom;
+        }
+        
+        // Draw unit circle
+        DrawCircle((int)screenPos.x, (int)screenPos.y, unitRadius, unitColor);
+        
+        // Draw health bar above unit
+        float maxHealthBarWidth = 16.0f * zoom;
+        float healthPercent = (float)u->hp / (float)u->max_hp;
+        float healthBarWidth = maxHealthBarWidth * healthPercent;
+        
+        float barX = screenPos.x - (maxHealthBarWidth * 0.5f);
+        float barY = screenPos.y - unitRadius - 8.0f * zoom;
+        
+        // Background (red)
+        DrawRectangle((int)barX, (int)barY, (int)maxHealthBarWidth, (int)(3.0f * zoom), (Color){100, 40, 40, 200});
+        
+        // Health fill (green)
+        if (healthPercent > 0.3f) {
+            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), (Color){80, 180, 80, 200});
+        } else {
+            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), (Color){200, 150, 80, 200});
+        }
+    }
 }
 
 void DrawSpriteRaw(Texture2D *sprite, float screenX, float screenY, float width, float height, float scale) {
