@@ -75,6 +75,10 @@ int main(void) {
     int workshopOutput = 0;
     bool smelterBlocked = false;
     bool workshopBlocked = false;
+    float eventFoodMult = 1.0f;
+    float eventOreMult = 1.0f;
+    float eventStabilityDelta = 0.0f;
+    float eventEffectTimer = 0.0f;
     int tickCount = 0;
     float tickAccumulator = 0.0f;
     float seasonTimer = 0.0f;
@@ -734,6 +738,11 @@ int main(void) {
             tickAccumulator = 0.0f;
             seasonTimer = 0.0f;
             currentSeason = SEASON_SPRING;
+            eventTimer = 0.0f;
+            eventFoodMult = 1.0f;
+            eventOreMult = 1.0f;
+            eventStabilityDelta = 0.0f;
+            eventEffectTimer = 0.0f;
             currentAge = AGE_STONE;
             canAdvance = false;
             showAgeUpScreen = false;
@@ -826,6 +835,15 @@ int main(void) {
         }
 
         if (!showAgeUpScreen) {
+            if (eventEffectTimer > 0.0f) {
+                eventEffectTimer -= dt;
+                if (eventEffectTimer <= 0.0f) {
+                    eventFoodMult = 1.0f;
+                    eventOreMult = 1.0f;
+                    eventStabilityDelta = 0.0f;
+                    eventEffectTimer = 0.0f;
+                }
+            }
             tickAccumulator += dt;
             seasonTimer += dt;
             if (seasonTimer >= SEASON_DURATION) {
@@ -901,6 +919,8 @@ int main(void) {
             // Apply forest bonus last
             foodProduction = (int)(foodProduction * forestBonus);
             
+            foodProduction = (int)(foodProduction * eventFoodMult);
+            if (foodProduction < 0) foodProduction = 0;
             food += foodProduction;
             
             // Emit smoke from active campfires
@@ -923,6 +943,8 @@ int main(void) {
                 if (metalworking == 2) metalBonus = 1.4f;
                 oreProduction = (int)(oreProduction * metalBonus);
             }
+            oreProduction = (int)(oreProduction * eventOreMult);
+            if (oreProduction < 0) oreProduction = 0;
             ore += oreProduction;
 
             // Smelter production: converts ore + wood into metal
@@ -1083,6 +1105,7 @@ int main(void) {
             if (currentSeason == SEASON_WINTER) {
                 targetStability -= WINTER_STABILITY_PENALTY;
             }
+            targetStability += eventStabilityDelta;
             
             // Clamp to 0-100 and smooth transitions
             if (targetStability > 100.0f) targetStability = 100.0f;
@@ -1155,7 +1178,7 @@ int main(void) {
                 int eventRoll = GetRandomValue(0, 99);
                 GameEvent event = EVENT_NONE;
                 
-                if (eventRoll < 15) {
+                if (eventRoll < 18) {
                     event = EVENT_TREASURE_FOUND;
                     int treasureResource = GetRandomValue(0, 3);  // Random resource type
                     if (treasureResource == 0) {
@@ -1172,18 +1195,20 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +20 metal");
                     }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 30 && currentSeason != SEASON_SPRING) {
+                } else if (eventRoll < 33 && currentSeason != SEASON_SPRING) {
                     event = EVENT_CROP_FAILURE;
-                    food = (int)(food * 0.7f);
-                    snprintf(statusMessage, sizeof(statusMessage), "Crop failure! Food production halted");
+                    eventFoodMult = 0.55f;
+                    eventEffectTimer = 20.0f;
+                    snprintf(statusMessage, sizeof(statusMessage), "Crop failure! Food output reduced for a season");
                     statusTimer = 3.0f;
-                } else if (eventRoll < 40) {
+                } else if (eventRoll < 46) {
                     event = EVENT_ABUNDANCE;
-                    food = (int)(food * 1.3f);
-                    wood = (int)(wood * 1.2f);
-                    snprintf(statusMessage, sizeof(statusMessage), "Season of abundance! Production surges");
+                    eventFoodMult = 1.35f;
+                    eventOreMult = 1.25f;
+                    eventEffectTimer = 20.0f;
+                    snprintf(statusMessage, sizeof(statusMessage), "Season of abundance! Output boosted");
                     statusTimer = 3.0f;
-                } else if (eventRoll < 50 && villagerCount < population * 0.9f) {
+                } else if (eventRoll < 58 && villagerCount < population * 0.9f) {
                     event = EVENT_MIGRATION;
                     for (int i = 0; i < 2 && villagerCount < population; i++) {
                         int hutIndex = FindAvailableHut(huts, villagers);
@@ -1195,7 +1220,7 @@ int main(void) {
                     }
                     snprintf(statusMessage, sizeof(statusMessage), "Refugees arrived! +2 villagers");
                     statusTimer = 3.0f;
-                } else if (eventRoll < 60) {
+                } else if (eventRoll < 70) {
                     event = EVENT_BANDIT_RAID;
                     int loot = GetRandomValue(10, 30);
                     wood -= loot;
@@ -1205,6 +1230,48 @@ int main(void) {
                     stability -= 10.0f;
                     snprintf(statusMessage, sizeof(statusMessage), "Bandit raid! Resources stolen");
                     statusTimer = 3.0f;
+                } else if (eventRoll < 82) {
+                    event = EVENT_PLAGUE;
+                    eventFoodMult = 0.85f;
+                    eventOreMult = 0.80f;
+                    eventStabilityDelta = -6.0f;
+                    eventEffectTimer = 16.0f;
+                    snprintf(statusMessage, sizeof(statusMessage), "Illness spreads! Workforce efficiency drops");
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 92) {
+                    event = EVENT_FIRE;
+                    int fireType = GetRandomValue(0, 2);
+                    if (fireType == 0 && workshopCount > 0) {
+                        for (int y = 0; y < MAP_H; y++) {
+                            for (int x = 0; x < MAP_W; x++) {
+                                if (workshops[x][y]) {
+                                    workshops[x][y] = false;
+                                    snprintf(statusMessage, sizeof(statusMessage), "Workshop fire! One workshop destroyed");
+                                    statusTimer = 3.0f;
+                                    y = MAP_H;
+                                    break;
+                                }
+                            }
+                        }
+                    } else if (fireType == 1 && smelterCount > 0) {
+                        for (int y = 0; y < MAP_H; y++) {
+                            for (int x = 0; x < MAP_W; x++) {
+                                if (smelters[x][y]) {
+                                    smelters[x][y] = false;
+                                    snprintf(statusMessage, sizeof(statusMessage), "Smelter fire! One smelter destroyed");
+                                    statusTimer = 3.0f;
+                                    y = MAP_H;
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        int fireWoodLoss = wood / 4;
+                        wood -= fireWoodLoss;
+                        if (wood < 0) wood = 0;
+                        snprintf(statusMessage, sizeof(statusMessage), "Accidental fire! Wood stockpile damaged");
+                        statusTimer = 3.0f;
+                    }
                 }
             }
         }
