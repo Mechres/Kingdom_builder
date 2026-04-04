@@ -216,7 +216,6 @@ int main(void) {
         
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
-        bool clickedBuildMenu = false;
         bool quickActionClicked = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         bool hoverAffordable = false;
@@ -313,7 +312,7 @@ int main(void) {
 
         // Old toolbar buttons removed - all building is now via dropdown menu
         
-        if (!showAgeUpScreen && !clickedBuildMenu && !quickActionClicked && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (!showAgeUpScreen && !quickActionClicked && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);

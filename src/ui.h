@@ -42,7 +42,6 @@ typedef struct {
     Rectangle save;           // Save game
     Rectangle load;           // Load game
     Rectangle settings;       // Settings menu
-    Rectangle help;           // Help/info
 } QuickActionButtons;
 
 // Helper to check if mouse is over rectangle

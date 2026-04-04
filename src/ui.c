@@ -3,6 +3,16 @@
 #include "config.h"
 #include <stdio.h>
 
+static void FormatCompactInt(int value, char *out, int outSize) {
+    if (value >= 1000000) {
+        snprintf(out, outSize, "%.1fM", value / 1000000.0f);
+    } else if (value >= 1000) {
+        snprintf(out, outSize, "%.1fk", value / 1000.0f);
+    } else {
+        snprintf(out, outSize, "%d", value);
+    }
+}
+
 BuildMenuButtons InitializeBuildMenuButtons(void) {
     BuildMenuButtons buttons;
     buttons.hut = (Rectangle){28.0f, 150.0f, 96.0f, 28.0f};
@@ -18,16 +28,15 @@ QuickActionButtons InitializeQuickActionButtons(int screenWidth, int screenHeigh
     QuickActionButtons buttons;
     int baseY = 194;  // Below build menu
     int baseX = 28;
-    int btnW = 110;
+    int btnW = 122;
     int btnH = 28;
-    int spacing = 6;
+    int spacing = 8;
     
     buttons.buildMenu = (Rectangle){(float)baseX, (float)baseY, (float)btnW, (float)btnH};
     buttons.researchMenu = (Rectangle){(float)(baseX + btnW + spacing), (float)baseY, (float)btnW, (float)btnH};
     buttons.save = (Rectangle){(float)(baseX + (btnW + spacing) * 2), (float)baseY, (float)btnW, (float)btnH};
     buttons.load = (Rectangle){(float)(baseX + (btnW + spacing) * 3), (float)baseY, (float)btnW, (float)btnH};
     buttons.settings = (Rectangle){(float)(baseX + (btnW + spacing) * 4), (float)baseY, (float)btnW, (float)btnH};
-    buttons.help = (Rectangle){(float)(baseX + (btnW + spacing) * 5), (float)baseY, (float)btnW, (float)btnH};
     return buttons;
 }
 
@@ -125,15 +134,6 @@ void DrawQuickActionButtons(QuickActionButtons buttons, Vector2 mouse, int scree
     DrawText("SETTINGS", (int)(buttons.settings.x + (buttons.settings.width - textW) * 0.5f), (int)(buttons.settings.y + 6), 12, 
              settingsHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
     
-    // Draw HELP button
-    bool helpHovered = IsMouseOverRect(buttons.help, mouse);
-    bgColor = helpHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    borderColor = helpHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.help, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.help, 0.2f, 6, borderColor);
-    textW = MeasureText("HELP", 12);
-    DrawText("HELP", (int)(buttons.help.x + (buttons.help.width - textW) * 0.5f), (int)(buttons.help.y + 6), 12, 
-             helpHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
 }
 
 BuildMode HandleBuildButtonClicks(BuildMenuButtons buttons, Vector2 mouse, bool mouseClicked, Age age) {
@@ -203,22 +203,29 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     int resSpacing = 165;
     int resX = 28;
     
+    char foodBuf[16], woodBuf[16], stoneBuf[16], metalBuf[16], capBuf[16];
+    FormatCompactInt(food, foodBuf, sizeof(foodBuf));
+    FormatCompactInt(wood, woodBuf, sizeof(woodBuf));
+    FormatCompactInt(stone, stoneBuf, sizeof(stoneBuf));
+    FormatCompactInt(metal, metalBuf, sizeof(metalBuf));
+    FormatCompactInt(storageCap, capBuf, sizeof(capBuf));
+
     // Food (Green icon indicator)
     DrawCircle(resX + 8, resY + 2, 4, (Color){100, 200, 100, 255});
-    DrawText(TextFormat("Food: %d/%d", food, storageCap), resX + 16, resY - 2, 14, 
+    DrawText(TextFormat("Food: %s/%s", foodBuf, capBuf), resX + 16, resY - 2, 14, 
         food < storageCap * 0.3f ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
     
     // Wood (Brown icon indicator)
     DrawCircle(resX + resSpacing + 8, resY + 2, 4, (Color){180, 140, 80, 255});
-    DrawText(TextFormat("Wood: %d/%d", wood, storageCap), resX + resSpacing + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Wood: %s/%s", woodBuf, capBuf), resX + resSpacing + 16, resY - 2, 14, (Color){200, 200, 200, 255});
     
     // Stone (Gray icon indicator)
     DrawCircle(resX + resSpacing * 2 + 8, resY + 2, 4, (Color){140, 140, 140, 255});
-    DrawText(TextFormat("Stone: %d/%d", stone, storageCap), resX + resSpacing * 2 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Stone: %s/%s", stoneBuf, capBuf), resX + resSpacing * 2 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
     
     // Metal (Yellow icon indicator)
     DrawCircle(resX + resSpacing * 3 + 8, resY + 2, 4, (Color){255, 220, 100, 255});
-    DrawText(TextFormat("Metal: %d/50", metal), resX + resSpacing * 3 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Metal: %s/50", metalBuf), resX + resSpacing * 3 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
     
     // Stability bar (improved visual)
     int stabilityX = resX;
@@ -852,27 +859,36 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     int labelY = barY + 7;
     int valueY = barY + 26;
     int subLabelY = barY + 50;
-    int colSpacing = 56;
+    int colSpacing = 72;
+    char foodBuf[16], woodBuf[16], stoneBuf[16], metalBuf[16];
+    char militiaBuf[16], barbarianBuf[16], waveBuf[16];
+    FormatCompactInt(food, foodBuf, sizeof(foodBuf));
+    FormatCompactInt(wood, woodBuf, sizeof(woodBuf));
+    FormatCompactInt(stone, stoneBuf, sizeof(stoneBuf));
+    FormatCompactInt(metal, metalBuf, sizeof(metalBuf));
+    FormatCompactInt(militiaCount, militiaBuf, sizeof(militiaBuf));
+    FormatCompactInt(barbarianCount, barbarianBuf, sizeof(barbarianBuf));
+    FormatCompactInt(waveCount, waveBuf, sizeof(waveBuf));
     
     // === SECTION 1: Resources ===
     DrawText("RESOURCES", sectionX, labelY, 10, (Color){255, 200, 100, 255});
     
     // Food
     DrawCircle(sectionX + 6, valueY + 1, 3, (Color){100, 200, 100, 255});
-    DrawText(TextFormat("%d", food), sectionX + 16, valueY - 4, 13, 
+    DrawText(foodBuf, sectionX + 16, valueY - 4, 13, 
         food < storageCap * 0.3f ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
     
     // Wood
     DrawCircle(sectionX + colSpacing + 6, valueY + 1, 3, (Color){180, 140, 80, 255});
-    DrawText(TextFormat("%d", wood), sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(woodBuf, sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
     
     // Stone
     DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){140, 140, 140, 255});
-    DrawText(TextFormat("%d", stone), sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(stoneBuf, sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
     
     // Metal
     DrawCircle(sectionX + colSpacing * 3 + 6, valueY + 1, 3, (Color){255, 220, 100, 255});
-    DrawText(TextFormat("%d", metal), sectionX + colSpacing * 3 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(metalBuf, sectionX + colSpacing * 3 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
     
     // Resource labels below numbers (small)
     DrawText("Food", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
@@ -880,7 +896,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     
-    sectionX += 272;
+    sectionX += 332;
     
     // === SECTION 2: Combat Status ===
     if (waveCount > 0) {
@@ -888,28 +904,28 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
         
         // Militia
         DrawCircle(sectionX + 6, valueY + 1, 3, (Color){50, 120, 200, 255});
-        DrawText(TextFormat("%d", militiaCount), sectionX + 16, valueY - 4, 13, (Color){50, 120, 200, 255});
+        DrawText(militiaBuf, sectionX + 16, valueY - 4, 13, (Color){50, 120, 200, 255});
         DrawText("Militia", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Barbarians
         DrawCircle(sectionX + colSpacing + 6, valueY + 1, 3, (Color){200, 80, 80, 255});
-        DrawText(TextFormat("%d", barbarianCount), sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 80, 80, 255});
+        DrawText(barbarianBuf, sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 80, 80, 255});
         DrawText("Enemy", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         
         // Wave
         DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){255, 200, 80, 255});
-        DrawText(TextFormat("%d", waveCount), sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){255, 200, 80, 255});
+        DrawText(waveBuf, sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){255, 200, 80, 255});
         DrawText("Wave", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     }
     
-    sectionX += 220;
+    sectionX += 240;
     
     // === SECTION 3: Research Status ===
     if (age >= AGE_BRONZE) {
         DrawText("RESEARCH", sectionX, labelY, 10, (Color){150, 200, 150, 255});
         
         int researchX = sectionX;
-        int researchSpacing = 64;
+        int researchSpacing = 76;
         
         // Farming
         Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
