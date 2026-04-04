@@ -82,6 +82,16 @@ Build and stage only (no launch):
 
 ./scripts/dev-run.ps1 -NoRun
 
+## Release Prep (Build + Runtime Staging)
+
+To prepare a distributable local build artifact:
+
+`./scripts/release-prep.ps1`
+
+With specific triplet/config:
+
+`./scripts/release-prep.ps1 -Triplet x64-mingw-dynamic -Config Release`
+
 ## Next Step
 
 Next up: population simulation, villager states, home assignment, and simple production buildings.
