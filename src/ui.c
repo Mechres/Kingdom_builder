@@ -119,7 +119,7 @@ BuildMenuButtons InitializeBuildMenuButtons(void) {
 
 QuickActionButtons InitializeQuickActionButtons(int screenWidth, int screenHeight) {
     QuickActionButtons buttons;
-    int baseY = 132;  // Tight to top HUD
+    int baseY = 16;  // Pinned to top after top HUD/title removal
     int baseX = 28;
     int btnW = 122;
     int btnH = 28;
@@ -238,9 +238,6 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     DrawRectangle(16, 16, 720, 4, UI_PANEL_ACCENT);
     DrawRectangleLines(16, 16, 720, 108, UI_PANEL_BORDER);
     
-    // Title with better spacing
-    DrawText("KINGDOM BUILDER", 28, 26, 20, (Color){238, 200, 124, 255});
-    
     // Age and Season on same line, right-aligned
     const char *ageSeasonText = TextFormat("Age: %s | Season: %s", ageName, seasonName);
     int agePx = MeasureText(ageSeasonText, 12);
@@ -296,14 +293,25 @@ void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalwork
     // Keeping empty for compatibility - research is drawn in the bottom HUD bar
 }
 
+Rectangle GetSettlementPanelRect(int screenWidth, int screenHeight) {
+    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 260, screenWidth, screenHeight);
+    return (Rectangle){statsPanelAnchor.x, statsPanelAnchor.y, statsPanelAnchor.width, statsPanelAnchor.height};
+}
+
+Rectangle GetSettlementPanelCloseRect(int screenWidth, int screenHeight) {
+    Rectangle panel = GetSettlementPanelRect(screenWidth, screenHeight);
+    return (Rectangle){panel.x + panel.width - 30.0f, panel.y + 8.0f, 20.0f, 20.0f};
+}
+
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight) {
     const char* modeName = GetBuildModeName(mode);
     
-    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 260, screenWidth, screenHeight);
-    int statsPanelX = (int)statsPanelAnchor.x;
-    int statsPanelY = (int)statsPanelAnchor.y;
-    int statsPanelW = (int)statsPanelAnchor.width;
-    int statsPanelH = (int)statsPanelAnchor.height;
+    Rectangle panelRect = GetSettlementPanelRect(screenWidth, screenHeight);
+    Rectangle closeRect = GetSettlementPanelCloseRect(screenWidth, screenHeight);
+    int statsPanelX = (int)panelRect.x;
+    int statsPanelY = (int)panelRect.y;
+    int statsPanelW = (int)panelRect.width;
+    int statsPanelH = (int)panelRect.height;
     
     // Modern dark panel with accent
     DrawRectangle(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){40, 35, 30, 240});
@@ -312,6 +320,9 @@ void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenW
     
     // Title
     DrawText("SETTLEMENT", statsPanelX + 12, statsPanelY + 10, 13, (Color){255, 200, 100, 255});
+    DrawRectangleRec(closeRect, (Color){70, 60, 54, 220});
+    DrawRectangleLinesEx(closeRect, 1.0f, (Color){150, 120, 90, 220});
+    DrawText("x", (int)closeRect.x + 6, (int)closeRect.y + 2, 14, (Color){220, 180, 140, 255});
     
     // Building stats with icons (small circles)
     int y = statsPanelY + 32;
@@ -923,6 +934,20 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawText("Wood", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+
+    // Stability indicator (moved from removed top panel)
+    Color stabilityColor = (stability >= 66.0f) ? (Color){100, 200, 100, 255} :
+                          (stability >= 33.0f) ? (Color){255, 200, 80, 255} :
+                          (Color){255, 100, 100, 255};
+    float stabilityBarW = 130.0f;
+    float stabilityFillW = (stability / 100.0f) * stabilityBarW;
+    if (stabilityFillW < 0.0f) stabilityFillW = 0.0f;
+    if (stabilityFillW > stabilityBarW) stabilityFillW = stabilityBarW;
+    DrawText("Stability", sectionX + 310, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawRectangle(sectionX + 364, subLabelY + 2, (int)stabilityBarW, 8, (Color){80, 75, 70, 220});
+    DrawRectangle(sectionX + 364, subLabelY + 2, (int)stabilityFillW, 8, stabilityColor);
+    DrawRectangleLines(sectionX + 364, subLabelY + 2, (int)stabilityBarW, 8, (Color){130, 115, 95, 220});
+    DrawText(TextFormat("%.0f%%", stability), sectionX + 500, subLabelY, 9, stabilityColor);
 
     // Economy throughput line (ore -> metal -> goods)
     DrawText(TextFormat("Ore %s  ->  Metal %s  ->  Goods %s", oreBuf, metalBuf, goodsBuf), sectionX, econY, 10, (Color){170, 170, 170, 225});

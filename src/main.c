@@ -313,6 +313,7 @@ int main(void) {
     bool showAgeUpScreen = false;
     bool hasWon = false;
     bool shouldQuit = false;  // Custom quit flag instead of relying on WindowShouldClose() for ESC
+    bool showSettlementPanel = true;
     
     // Menu system
     MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
@@ -523,6 +524,13 @@ int main(void) {
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
             if (result == 1) {
+                quickActionClicked = true;
+            }
+        }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE && showSettlementPanel) {
+            Rectangle settlementCloseRect = GetSettlementPanelCloseRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+            if (CheckCollisionPointRec(mouse, settlementCloseRect)) {
+                showSettlementPanel = false;
                 quickActionClicked = true;
             }
         }
@@ -2379,11 +2387,21 @@ int main(void) {
         // Draw particles
         DrawParticles(&particles, zoom, camOffset);
         
-        // Draw main UI panels
-        DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, currentSeason, SCREEN_WIDTH);
+        // Draw main UI panels (top resources panel hidden; bottom HUD is the single resources bar)
         
         // Draw quick action buttons (mouse-centric menu)
         DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
+        if (!showSettlementPanel) {
+            Rectangle reopenRect = {SCREEN_WIDTH - 182.0f, 16.0f, 166.0f, 28.0f};
+            bool reopenHover = CheckCollisionPointRec(mouse, reopenRect);
+            DrawRectangleRec(reopenRect, reopenHover ? (Color){82, 74, 62, 240} : (Color){60, 54, 46, 230});
+            DrawRectangleLinesEx(reopenRect, 1.0f, (Color){160, 130, 95, 220});
+            DrawText("Settlement", (int)reopenRect.x + 36, (int)reopenRect.y + 7, 12, (Color){232, 214, 188, 255});
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked && currentMenu == MENU_NONE && CheckCollisionPointRec(mouse, reopenRect)) {
+                showSettlementPanel = true;
+                quickActionClicked = true;
+            }
+        }
         
         // Draw menu tooltip
         DrawMenuTooltip(menuTipTitle, menuTipBody);
@@ -2402,7 +2420,9 @@ int main(void) {
             hutCount, gathererCount, campfireCount, roadCount, mineCount, workshopCount,
             workingGatherers, villagerCount, population
         };
-        DrawSettlementStatsPanel(stats, buildMode, SCREEN_WIDTH, SCREEN_HEIGHT);
+        if (showSettlementPanel) {
+            DrawSettlementStatsPanel(stats, buildMode, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
         
         // Draw status message
         DrawStatusMessage(statusMessage);
