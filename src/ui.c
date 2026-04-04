@@ -569,6 +569,10 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
     DrawRectangle(panelX, panelY, panelW, 3, (Color){200, 150, 80, 255});
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
+    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
+    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
     
     // Title
     DrawText("BUILD MENU", panelX + 20, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -608,7 +612,7 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 50, panelX + panelW - 20, panelY + panelH - 50, (Color){100, 90, 80, 150});
-    DrawText("Click a building or press 1-9 to select | ESC to close", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
+    DrawText("Click a building | Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH) {
@@ -625,6 +629,10 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age cu
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
     DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
+    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
+    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
     
     // Title
     DrawText("RESEARCH", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -678,7 +686,7 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age cu
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Press R for settings | ESC back to menu", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Press 1-3, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawMenuSettings(int screenW, int screenH) {
@@ -695,6 +703,10 @@ void DrawMenuSettings(int screenW, int screenH) {
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
     DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
+    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
+    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
     
     // Title
     DrawText("SETTINGS", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -724,7 +736,7 @@ void DrawMenuSettings(int screenW, int screenH) {
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("More settings coming soon!", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawSaveLoadMenu(int screenW, int screenH) {
@@ -741,6 +753,10 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
     DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
+    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
+    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
     
     // Title
     DrawText("SAVE & LOAD GAME", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -791,7 +807,7 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("ESC - Back to main menu", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 MenuState HandleMenuInput(MenuState currentMenu) {

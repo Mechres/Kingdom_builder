@@ -208,6 +208,7 @@ int main(void) {
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
+        QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Use anchored positioning for responsive layout
         AnchorRect ageContinueAnchor = GetAnchoredRect(ANCHOR_CENTER, 0, 66.0f, 180.0f, 40.0f, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -225,6 +226,14 @@ int main(void) {
         PlaceRuleResult hoverRule = PLACE_OK;
         bool showTileTip = false;
         char tileTip[128] = "";
+        
+        // Handle quick action clicks early so UI clicks never pass through to map placement.
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+            int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
+            if (result == 1) {
+                quickActionClicked = true;
+            }
+        }
         
         // Update drag state for multi-tile placement preview
         bool isMouseDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
@@ -586,6 +595,17 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
             }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                int panelW = 450;
+                int panelH = 320;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
+                }
+            }
         }
         
         // Handle save/load from SAVE menu
@@ -646,6 +666,17 @@ int main(void) {
                     currentMenu = MENU_NONE;
                     snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 5");
                     statusTimer = 2.0f;
+                }
+            }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                int panelW = 500;
+                int panelH = 400;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
                 }
             }
         }
@@ -1328,16 +1359,7 @@ int main(void) {
         DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, currentSeason, SCREEN_WIDTH);
         
         // Draw quick action buttons (mouse-centric menu)
-        QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
         DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
-        
-        // Handle mouse clicks on quick action buttons ONLY when no menu is open
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
-            int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
-            if (result == 1) {
-                quickActionClicked = true;  // Prevent click from reaching map
-            }
-        }
         
         // Draw menu tooltip
         DrawMenuTooltip(menuTipTitle, menuTipBody);
@@ -1405,29 +1427,47 @@ int main(void) {
                 int panelH = 450;
                 int panelX = (SCREEN_WIDTH - panelW) / 2;
                 int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
                 int itemX = panelX + 30;
                 int itemY = panelY + 60;
                 int itemSpacing = 36;
-                
-                // Check which building was clicked
-                for (int i = 0; i < 10; i++) {
-                    Rectangle itemRect = {(float)itemX - 5, (float)(itemY - 5), 460.0f, 28.0f};
-                    if (CheckCollisionPointRec(mouse, itemRect)) {
-                        // Building order: Hut, Gatherer, Campfire, Road, Mine, Workshop, Tavern, Smelter, Barracks, Monument
-                        BuildMode modes[] = {BUILD_HUT, BUILD_GATHERER, BUILD_CAMPFIRE, BUILD_ROAD, BUILD_MINE, BUILD_WORKSHOP, BUILD_TAVERN, BUILD_SMELTER, BUILD_BARRACKS, BUILD_MONUMENT};
-                        buildMode = modes[i];
-                        currentMenu = MENU_NONE;
-                        snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
-                        statusTimer = 1.5f;
-                        break;
+
+                // Close on outside click or close button.
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
+                } else {
+                    // Check which building was clicked
+                    for (int i = 0; i < 10; i++) {
+                        Rectangle itemRect = {(float)itemX - 5, (float)(itemY - 5), 460.0f, 28.0f};
+                        if (CheckCollisionPointRec(mouse, itemRect)) {
+                            // Building order: Hut, Gatherer, Campfire, Road, Mine, Workshop, Tavern, Smelter, Barracks, Monument
+                            BuildMode modes[] = {BUILD_HUT, BUILD_GATHERER, BUILD_CAMPFIRE, BUILD_ROAD, BUILD_MINE, BUILD_WORKSHOP, BUILD_TAVERN, BUILD_SMELTER, BUILD_BARRACKS, BUILD_MONUMENT};
+                            buildMode = modes[i];
+                            currentMenu = MENU_NONE;
+                            snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
+                            statusTimer = 1.5f;
+                            break;
+                        }
+                        itemY += itemSpacing;
                     }
-                    itemY += itemSpacing;
                 }
             }
         } else if (currentMenu == MENU_RESEARCH) {
             DrawResearchMenu(advancedFarming, metalworking, defense, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_SETTINGS) {
             DrawMenuSettings(SCREEN_WIDTH, SCREEN_HEIGHT);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                int panelW = 400;
+                int panelH = 350;
+                int panelX = (SCREEN_WIDTH - panelW) / 2;
+                int panelY = (SCREEN_HEIGHT - panelH) / 2;
+                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
+                }
+            }
         } else if (currentMenu == MENU_SAVE) {
             DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         }
