@@ -79,7 +79,10 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int militiaCount, int barbarianCount, int waveCount,
                        int advancedFarming, float farmingResearch, 
                        int metalworking, float metalResearch, 
-                       int defense, float defenseResearch, 
+                       int defense, float defenseResearch,
+                       int ore, int goods,
+                       int smelterOutput, int workshopOutput,
+                       bool smelterBlocked, bool workshopBlocked,
                        Age age, int screenWidth, int screenHeight);
 
 // Game state screens
@@ -91,7 +94,7 @@ void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, 
 // Menu system
 void DrawDifficultyMenu(int screenW, int screenH);
 void DrawMainMenu(int screenW, int screenH);
-void DrawBuildMenu(Age currentAge, int screenW, int screenH);
+void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH);
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH);
 void DrawMenuSettings(int screenW, int screenH);
 void DrawSaveLoadMenu(int screenW, int screenH);

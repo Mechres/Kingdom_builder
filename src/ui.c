@@ -13,6 +13,22 @@ static void FormatCompactInt(int value, char *out, int outSize) {
     }
 }
 
+static const char* GetBuildModeName(BuildMode mode) {
+    switch (mode) {
+        case BUILD_HUT: return "Hut";
+        case BUILD_GATHERER: return "Gatherer";
+        case BUILD_CAMPFIRE: return "Campfire";
+        case BUILD_ROAD: return "Road";
+        case BUILD_MINE: return "Mine";
+        case BUILD_TAVERN: return "Tavern";
+        case BUILD_WORKSHOP: return "Workshop";
+        case BUILD_SMELTER: return "Smelter";
+        case BUILD_BARRACKS: return "Barracks";
+        case BUILD_MONUMENT: return "Monument";
+        default: return "Unknown";
+    }
+}
+
 BuildMenuButtons InitializeBuildMenuButtons(void) {
     BuildMenuButtons buttons;
     buttons.hut = (Rectangle){28.0f, 150.0f, 96.0f, 28.0f};
@@ -249,8 +265,7 @@ void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalwork
 }
 
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight) {
-    const char* modeNames[] = {"Hut", "Gatherer", "Campfire", "Road", "Mine", "Workshop", "Tavern", "Smelter"};
-    const char* modeName = (mode >= 0 && mode < 8) ? modeNames[mode] : "Unknown";
+    const char* modeName = GetBuildModeName(mode);
     
     AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 260, screenWidth, screenHeight);
     int statsPanelX = (int)statsPanelAnchor.x;
@@ -308,7 +323,8 @@ void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenW
     DrawText(TextFormat("Working: %d", stats.workingGatherers), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
     
     y += spacing;
-    DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, y + 4, 10, (Color){200, 150, 80, 255});
+    DrawText("Selected Build", statsPanelX + 12, y + 2, 10, (Color){180, 170, 160, 220});
+    DrawText(modeName, statsPanelX + 12, y + 14, 12, (Color){255, 200, 100, 255});
 }
 
 void DrawBuildMenuBar(void) {
@@ -562,7 +578,7 @@ void DrawMainMenu(int screenW, int screenH) {
     DrawText("ESC - Close menu and resume", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
-void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
+void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH) {
     // Dark overlay
     DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
@@ -583,6 +599,7 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     
     // Title
     DrawText("BUILD MENU", panelX + 20, panelY + 15, 24, (Color){255, 200, 100, 255});
+    DrawText(TextFormat("Current: %s", GetBuildModeName(selectedMode)), panelX + 240, panelY + 20, 16, (Color){210, 180, 120, 255});
     
     int itemX = panelX + 30;
     int itemY = panelY + 60;
@@ -604,8 +621,13 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     
     for (int i = 0; i < 10; i++) {
         bool available = (currentAge >= buildings[i].reqAge);
-        Color textColor = available ? (Color){255, 255, 255, 255} : (Color){100, 100, 100, 150};
+        bool selected = (selectedMode == (BuildMode)i);
+        Color textColor = available ? (selected ? (Color){255, 220, 120, 255} : (Color){255, 255, 255, 255}) : (Color){100, 100, 100, 150};
         Color costColor = available ? (Color){150, 180, 150, 200} : (Color){100, 100, 100, 120};
+        if (selected) {
+            DrawRectangle(itemX - 10, itemY - 4, 468, 24, (Color){95, 75, 50, 120});
+            DrawRectangleLines(itemX - 10, itemY - 4, 468, 24, (Color){220, 170, 90, 210});
+        }
         
         // Draw number and name
         DrawText(TextFormat("%d.", i + 1), itemX, itemY, 18, textColor);
@@ -844,10 +866,13 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int militiaCount, int barbarianCount, int waveCount,
                        int advancedFarming, float farmingResearch, 
                        int metalworking, float metalResearch, 
-                       int defense, float defenseResearch, 
+                       int defense, float defenseResearch,
+                       int ore, int goods,
+                       int smelterOutput, int workshopOutput,
+                       bool smelterBlocked, bool workshopBlocked,
                        Age age, int screenWidth, int screenHeight) {
     // Bottom bar dimensions (like AoE)
-    int barHeight = 82;
+    int barHeight = 104;
     int barY = screenHeight - barHeight;
     
     // Draw background bar with better definition
@@ -857,15 +882,19 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     
     int sectionX = 16;
     int labelY = barY + 7;
-    int valueY = barY + 26;
-    int subLabelY = barY + 50;
+    int valueY = barY + 24;
+    int subLabelY = barY + 46;
+    int econY = barY + 68;
     int colSpacing = 72;
     char foodBuf[16], woodBuf[16], stoneBuf[16], metalBuf[16];
     char militiaBuf[16], barbarianBuf[16], waveBuf[16];
+    char oreBuf[16], goodsBuf[16];
     FormatCompactInt(food, foodBuf, sizeof(foodBuf));
     FormatCompactInt(wood, woodBuf, sizeof(woodBuf));
     FormatCompactInt(stone, stoneBuf, sizeof(stoneBuf));
     FormatCompactInt(metal, metalBuf, sizeof(metalBuf));
+    FormatCompactInt(ore, oreBuf, sizeof(oreBuf));
+    FormatCompactInt(goods, goodsBuf, sizeof(goodsBuf));
     FormatCompactInt(militiaCount, militiaBuf, sizeof(militiaBuf));
     FormatCompactInt(barbarianCount, barbarianBuf, sizeof(barbarianBuf));
     FormatCompactInt(waveCount, waveBuf, sizeof(waveBuf));
@@ -895,8 +924,15 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawText("Wood", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
     DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+
+    // Economy throughput line (ore -> metal -> goods)
+    DrawText(TextFormat("Ore %s  ->  Metal %s  ->  Goods %s", oreBuf, metalBuf, goodsBuf), sectionX, econY, 10, (Color){170, 170, 170, 225});
+    DrawText(TextFormat("Smelter %+d%s  Workshop %+d%s",
+             smelterOutput, smelterBlocked ? " (blocked)" : "",
+             workshopOutput, workshopBlocked ? " (blocked)" : ""),
+             sectionX + 250, econY, 10, (Color){200, 170, 120, 225});
     
-    sectionX += 332;
+    sectionX += 460;
     
     // === SECTION 2: Combat Status ===
     if (waveCount > 0) {

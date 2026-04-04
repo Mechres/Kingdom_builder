@@ -8,7 +8,7 @@
 
 // RESOURCE PRODUCTION
 // ============================================================================
-#define GATHERER_FOOD_PRODUCTION 3           // Food per tick per working gatherer
+#define GATHERER_FOOD_PRODUCTION 4           // Food per tick per working gatherer
 #define CAMPFIRE_FOOD_BONUS 1                // Additional food from each campfire
 #define BASE_WOOD_GENERATION 1               // Base wood per tick (modified by difficulty)
 #define BASE_STONE_GENERATION 1              // Base stone per tick (modified by difficulty)
@@ -65,11 +65,12 @@
 #define MILITIA_MOVEMENT_SPEED 0.5f          // Tiles per second
 
 #define BARBARIAN_HEALTH 60
-#define BARBARIAN_DAMAGE 15
+#define BARBARIAN_DAMAGE 12
 #define BARBARIAN_MOVEMENT_SPEED 0.33f       // Tiles per second
 
 #define MILITIA_SPAWN_RATE 5                 // Spawn 1 militia per N ticks per barracks (Medieval Age+)
-#define BARBARIAN_SPAWN_INTERVAL 90          // Ticks between barbarian waves (increased from 45 for better balance)
+#define BARBARIAN_SPAWN_INTERVAL 45.0f       // Seconds between barbarian waves at baseline difficulty
+#define BARBARIAN_MIN_SPAWN_INTERVAL 18.0f   // Minimum seconds between waves at high difficulty
 #define BARBARIAN_SPAWN_EDGE_RANGE 1         // Spawn at positions 1-29 on map edges
 
 // STABILITY & SATISFACTION

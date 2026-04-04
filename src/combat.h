@@ -33,7 +33,7 @@ typedef struct {
 typedef struct CombatSystem {
     Unit units[MAX_UNITS];      // All units (militia + barbarians)
     int unit_count;             // Current number of active units
-    int barbarian_spawn_timer;  // Ticks until next barbarian spawns
+    float barbarian_spawn_timer;  // Seconds until next barbarian wave
     int wave_count;             // Number of waves completed
     float difficulty_multiplier; // Based on age and settlement wealth
     int militia_count;          // Current militia alive

@@ -69,6 +69,12 @@ int main(void) {
     int wood = 18;
     int stone = 10;
     int metal = 0;
+    int ore = 0;
+    int goods = 0;
+    int smelterOutput = 0;
+    int workshopOutput = 0;
+    bool smelterBlocked = false;
+    bool workshopBlocked = false;
     int tickCount = 0;
     float tickAccumulator = 0.0f;
     float seasonTimer = 0.0f;
@@ -818,6 +824,10 @@ int main(void) {
         while (!showAgeUpScreen && tickAccumulator >= 1.0f) {
             tickAccumulator -= 1.0f;
             tickCount++;
+            smelterOutput = 0;
+            workshopOutput = 0;
+            smelterBlocked = false;
+            workshopBlocked = false;
 
             AssignGathererJobs(villagers, gatherers);
 
@@ -892,21 +902,22 @@ int main(void) {
             }
             
             // Miner bonus: +30% metal production (+40% if metalworking researched)
-            int metalProduction = mineCount * 2;
+            int oreProduction = mineCount * 2;
             if (minerCount > 0) {
                 float metalBonus = 1.3f;
                 if (metalworking == 2) metalBonus = 1.4f;
-                metalProduction = (int)(metalProduction * metalBonus);
+                oreProduction = (int)(oreProduction * metalBonus);
             }
-            metal += metalProduction;
+            ore += oreProduction;
 
-            // Smelter production: converts wood + stone into metal
+            // Smelter production: converts ore + wood into metal
             if (smelterCount > 0) {
                 int smeltProduction = smelterCount;
-                if (wood >= smeltProduction && stone >= smeltProduction) {
+                if (ore >= smeltProduction && wood >= smeltProduction) {
+                    ore -= smeltProduction;
                     wood -= smeltProduction;
-                    stone -= smeltProduction;
                     metal += smeltProduction * 3;
+                    smelterOutput = smeltProduction * 3;
                     
                     // Emit sparks from active smelters
                     for (int sy = 0; sy < MAP_H; sy++) {
@@ -918,13 +929,22 @@ int main(void) {
                             }
                         }
                     }
+                } else {
+                    smelterBlocked = true;
                 }
             }
 
+            // Workshop production: consumes metal to create goods
             if (currentAge >= AGE_IRON) {
-                metal -= workshopCount;
-                if (metal < 0) {
-                    metal = 0;
+                if (workshopCount > 0) {
+                    int workshopDemand = workshopCount * 2;
+                    if (metal >= workshopDemand) {
+                        metal -= workshopDemand;
+                        goods += workshopCount;
+                        workshopOutput = workshopCount;
+                    } else {
+                        workshopBlocked = true;
+                    }
                 }
             }
             
@@ -974,6 +994,8 @@ int main(void) {
             if (wood > storageCap) wood = storageCap;
             if (stone > storageCap) stone = storageCap;
             if (metal > storageCap) metal = storageCap;
+            if (ore > storageCap) ore = storageCap;
+            if (goods > storageCap) goods = storageCap;
 
             int villagerCount = 0;
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -1410,6 +1432,9 @@ int main(void) {
                          advancedFarming, farmingResearch,
                          metalworking, metalResearch,
                          defense, defenseResearch,
+                         ore, goods,
+                         smelterOutput, workshopOutput,
+                         smelterBlocked, workshopBlocked,
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
@@ -1418,7 +1443,7 @@ int main(void) {
         } else if (currentMenu == MENU_MAIN) {
             DrawMainMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_BUILD) {
-            DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+            DrawBuildMenu(currentAge, buildMode, SCREEN_WIDTH, SCREEN_HEIGHT);
             
             // Handle mouse clicks on build menu items (but NOT on the same frame a button was clicked)
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
@@ -1444,7 +1469,9 @@ int main(void) {
                             BuildMode modes[] = {BUILD_HUT, BUILD_GATHERER, BUILD_CAMPFIRE, BUILD_ROAD, BUILD_MINE, BUILD_WORKSHOP, BUILD_TAVERN, BUILD_SMELTER, BUILD_BARRACKS, BUILD_MONUMENT};
                             buildMode = modes[i];
                             currentMenu = MENU_NONE;
-                            snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
+                            const char *buildNames[] = {"Hut", "Gatherer", "Campfire", "Road", "Mine", "Tavern", "Workshop", "Smelter", "Barracks", "Monument"};
+                            const char *selectedName = (buildMode >= 0 && buildMode <= BUILD_MONUMENT) ? buildNames[buildMode] : "Unknown";
+                            snprintf(statusMessage, sizeof(statusMessage), "Selected: %s (click map to place, ESC to cancel)", selectedName);
                             statusTimer = 1.5f;
                             break;
                         }

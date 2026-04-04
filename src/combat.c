@@ -10,7 +10,7 @@
 
 void InitializeCombatSystem(CombatSystem *combat) {
     combat->unit_count = 0;
-    combat->barbarian_spawn_timer = BARBARIAN_SPAWN_INTERVAL;  // Initialize to spawn interval
+    combat->barbarian_spawn_timer = BARBARIAN_SPAWN_INTERVAL;  // Initialize in seconds
     combat->wave_count = 0;
     combat->difficulty_multiplier = 1.0f;
     combat->militia_count = 0;
@@ -190,8 +190,9 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
         if (unit->attack_cooldown <= 0.0f) {
             float dist_to_target = GetUnitDistance(unit->sub_x, unit->sub_y, target->sub_x, target->sub_y);
             if (dist_to_target <= attack_range) {
-                int damage = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_DAMAGE : BARBARIAN_DAMAGE;
-                int scaled_damage = (int)(damage * combat->difficulty_multiplier);
+                int scaled_damage = (unit->type == UNIT_TYPE_MILITIA)
+                    ? MILITIA_DAMAGE
+                    : (int)(BARBARIAN_DAMAGE * combat->difficulty_multiplier);
                 
                 target->hp -= scaled_damage;
                 unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
@@ -232,8 +233,8 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
         UpdateUnitCombat(combat, i);
     }
     
-    // Handle barbarian spawning with waves
-    combat->barbarian_spawn_timer--;
+    // Handle barbarian spawning with waves (timer in seconds)
+    combat->barbarian_spawn_timer -= dt;
     
     if (combat->barbarian_spawn_timer <= 0) {
         // Spawn wave of barbarians (more in later ages)
@@ -261,10 +262,11 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
             SpawnBarbarian(combat, spawn_x, spawn_y);
         }
         
-        // Reset spawn timer (decreases with difficulty)
-        // Normal: ~40 ticks between waves, Hard: ~25 ticks
-        int spawn_interval = (int)(BARBARIAN_SPAWN_INTERVAL / (combat->difficulty_multiplier * 0.6f));
-        spawn_interval = (spawn_interval < 15) ? 15 : spawn_interval;  // Minimum 15 ticks between waves
+        // Reset spawn timer (higher difficulty = faster waves)
+        float spawn_interval = BARBARIAN_SPAWN_INTERVAL / combat->difficulty_multiplier;
+        if (spawn_interval < BARBARIAN_MIN_SPAWN_INTERVAL) {
+            spawn_interval = BARBARIAN_MIN_SPAWN_INTERVAL;
+        }
         combat->barbarian_spawn_timer = spawn_interval;
     }
     
