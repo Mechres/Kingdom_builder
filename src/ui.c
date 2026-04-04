@@ -370,6 +370,18 @@ void DrawStatusMessage(const char* msg) {
     DrawText(msg, 560, 28, 18, (Color){255, 200, 100, 255});
 }
 
+void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight) {
+    if (msg == NULL || msg[0] == '\0') return;
+    int panelW = 520;
+    int panelH = 28;
+    int panelX = (screenWidth - panelW) / 2;
+    int panelY = screenHeight - 138;
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){35, 45, 60, 210});
+    DrawRectangle(panelX, panelY, panelW, 2, (Color){120, 170, 230, 230});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){90, 130, 180, 180});
+    DrawText(msg, panelX + 10, panelY + 7, 12, (Color){190, 220, 255, 240});
+}
+
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth) {
     if (isStarving && noFood) {
         // Critical alert - compact and centered
@@ -644,13 +656,13 @@ void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int scre
     DrawText("Click a building | Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
 }
 
-void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH) {
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills, Age currentAge, int screenW, int screenH) {
     // Dark overlay
     DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
     // Menu panel
     int panelW = 450;
-    int panelH = 320;
+    int panelH = 410;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
@@ -668,16 +680,18 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age cu
     DrawText("Press key to start research (takes ~10 seconds)", panelX + 30, panelY + 45, 12, (Color){180, 180, 180, 200});
     
     int itemY = panelY + 75;
-    int itemSpacing = 60;
+    int itemSpacing = 54;
     
     // Research items
     struct { int key; const char* name; int* status; int reqAge; } research[] = {
         {KEY_ONE, "Advanced Farming", &advancedFarming, AGE_BRONZE},
         {KEY_TWO, "Metalworking", &metalworking, AGE_BRONZE},
-        {KEY_THREE, "Defense", &defense, AGE_MEDIEVAL}
+        {KEY_THREE, "Defense", &defense, AGE_MEDIEVAL},
+        {KEY_FOUR, "Logistics", &logistics, AGE_IRON},
+        {KEY_FIVE, "Command Drills", &commandDrills, AGE_MEDIEVAL}
     };
     
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
         bool available = (currentAge >= research[i].reqAge);
         Color keyColor = IsKeyDown(research[i].key) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 200};
         
@@ -715,7 +729,7 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age cu
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Press 1-3, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Press 1-5, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawMenuSettings(int screenW, int screenH) {
@@ -871,6 +885,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
+                       bool rallyActive, bool defenseActive, int targetPriority,
                        Age age, int screenWidth, int screenHeight) {
     // Bottom bar dimensions (like AoE)
     int barHeight = 104;
@@ -939,6 +954,12 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     DrawText(TextFormat("Policy: %s%s  [F]=Food [I]=Industry [B]=Balanced",
              policyName, emergencyPolicy ? " (Emergency)" : ""),
              sectionX, econY + 14, 10, (Color){160, 190, 210, 225});
+    const char *prio = (targetPriority == 1) ? "Weakest" : (targetPriority == 2) ? "Strongest" : "Nearest";
+    DrawText(TextFormat("Combat Cmd: Rally[%s] Defense[%s] Priority[%s]",
+             rallyActive ? "ON" : "OFF",
+             defenseActive ? "ON" : "OFF",
+             prio),
+             sectionX + 520, econY + 14, 10, (Color){210, 170, 170, 225});
     
     sectionX += 460;
     

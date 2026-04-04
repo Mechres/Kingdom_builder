@@ -75,6 +75,14 @@ int main(void) {
     int workshopOutput = 0;
     bool smelterBlocked = false;
     bool workshopBlocked = false;
+    int tavernOutput = 0;
+    int barracksOutput = 0;
+    int monumentProgress = 0;
+    bool hasCoronation = false;
+    int objectiveType = 0; // 0=goods, 1=stability, 2=militia
+    int objectiveTarget = 30;
+    int objectiveRewardGoods = 6;
+    bool objectiveComplete = false;
     float eventFoodMult = 1.0f;
     float eventOreMult = 1.0f;
     float eventStabilityDelta = 0.0f;
@@ -90,9 +98,13 @@ int main(void) {
     int advancedFarming = 0;        // 0=locked, 1=researching, 2=complete
     int metalworking = 0;
     int defense = 0;
+    int logistics = 0;
+    int commandDrills = 0;
     float farmingResearch = 0.0f;    // Progress 0-100
     float metalResearch = 0.0f;
     float defenseResearch = 0.0f;
+    float logisticsResearch = 0.0f;
+    float commandResearch = 0.0f;
     const float RESEARCH_COST = 500.0f;  // Metal cost for research per 10 seconds
     
     char statusMessage[96] = "Press ESC to open menu system. (Ctrl+Q to quit)";
@@ -115,6 +127,8 @@ int main(void) {
     BuildMode buildMode = BUILD_HUT;
     VillagerWorkPolicy workPolicy = WORK_POLICY_BALANCED;
     bool emergencyFoodPolicy = false;
+    int onboardingStep = 0;
+    bool onboardingDismissed = false;
     DragPlacementState dragState = {0};
     InitializeDragPlacement(&dragState);
     GameSettings settings = {0};
@@ -229,6 +243,7 @@ int main(void) {
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
         bool quickActionClicked = false;
+        bool commandClickConsumed = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         bool hoverAffordable = false;
         bool hoverValid = false;
@@ -251,7 +266,7 @@ int main(void) {
         UpdateDragPlacement(&dragState, (int)hovered.x, (int)hovered.y, isMouseDown);
 
         if (inBounds) {
-            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, mines, workshops, villagers);
+            hoverRule = ValidatePlacement(buildMode, hoverGx, hoverGy, huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments, villagers);
             if (buildMode == BUILD_HUT) {
                 hoverAffordable = wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST;
             } else if (buildMode == BUILD_GATHERER) {
@@ -262,13 +277,18 @@ int main(void) {
                 hoverAffordable = wood >= ROAD_WOOD_COST;
             } else if (buildMode == BUILD_MINE) {
                 hoverAffordable = (currentAge >= AGE_BRONZE && wood >= MINE_WOOD_COST && stone >= MINE_STONE_COST);
+            } else if (buildMode == BUILD_TAVERN) {
+                hoverAffordable = (currentAge >= AGE_BRONZE && wood >= TAVERN_WOOD_COST && stone >= TAVERN_STONE_COST);
+            } else if (buildMode == BUILD_SMELTER) {
+                hoverAffordable = (currentAge >= AGE_BRONZE && wood >= SMELTER_WOOD_COST && stone >= SMELTER_STONE_COST);
             } else if (buildMode == BUILD_BARRACKS) {
                 hoverAffordable = (currentAge >= AGE_MEDIEVAL && wood >= 8 && stone >= 4 && metal >= 2);
-                if (barracks[hoverGx][hoverGy]) {
-                    hoverRule = PLACE_BLOCKED_BUILDING;
-                }
-            } else {
+            } else if (buildMode == BUILD_WORKSHOP) {
                 hoverAffordable = (currentAge >= AGE_IRON && wood >= WORKSHOP_WOOD_COST && stone >= WORKSHOP_STONE_COST && metal >= WORKSHOP_METAL_COST);
+            } else if (buildMode == BUILD_MONUMENT) {
+                hoverAffordable = (currentAge >= AGE_IRON && wood >= 50 && stone >= 50 && metal >= 10);
+            } else {
+                hoverAffordable = false;
             }
             hoverValid = (hoverRule == PLACE_OK) && hoverAffordable;
 
@@ -287,6 +307,18 @@ int main(void) {
             } else if (mines[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Mine: +2 metal/tick");
+            } else if (taverns[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Tavern: converts food to stability");
+            } else if (smelters[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Smelter: ore + wood -> metal");
+            } else if (barracks[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Barracks: trains militia over time");
+            } else if (monuments[hoverGx][hoverGy]) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Monument: progress Coronation with goods");
             } else if (workshops[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Workshop: +stability, consumes metal");
@@ -312,11 +344,35 @@ int main(void) {
                     } else {
                         snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", MINE_WOOD_COST, MINE_STONE_COST);
                     }
-                } else {
+                } else if (buildMode == BUILD_TAVERN) {
+                    if (currentAge < AGE_BRONZE) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Bronze Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", TAVERN_WOOD_COST, TAVERN_STONE_COST);
+                    }
+                } else if (buildMode == BUILD_SMELTER) {
+                    if (currentAge < AGE_BRONZE) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Bronze Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need %d wood and %d stone", SMELTER_WOOD_COST, SMELTER_STONE_COST);
+                    }
+                } else if (buildMode == BUILD_WORKSHOP) {
                     if (currentAge < AGE_IRON) {
                         snprintf(tileTip, sizeof(tileTip), "Requires Iron Age");
                     } else {
                         snprintf(tileTip, sizeof(tileTip), "Need %d wood, %d stone, and %d metal", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
+                    }
+                } else if (buildMode == BUILD_BARRACKS) {
+                    if (currentAge < AGE_MEDIEVAL) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Medieval Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need 8 wood, 4 stone, and 2 metal");
+                    }
+                } else if (buildMode == BUILD_MONUMENT) {
+                    if (currentAge < AGE_IRON) {
+                        snprintf(tileTip, sizeof(tileTip), "Requires Iron Age");
+                    } else {
+                        snprintf(tileTip, sizeof(tileTip), "Need 50 wood, 50 stone, and 10 metal");
                     }
                 }
             }
@@ -324,10 +380,10 @@ int main(void) {
 
         // Old toolbar buttons removed - all building is now via dropdown menu
         
-        if (!showAgeUpScreen && !quickActionClicked && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (!showAgeUpScreen && !quickActionClicked && !commandClickConsumed && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
-            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);
+            PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments, villagers);
             if (placeRule == PLACE_OK) {
                 if (buildMode == BUILD_HUT) {
                     if (wood >= HUT_WOOD_COST && stone >= HUT_STONE_COST) {
@@ -425,6 +481,42 @@ int main(void) {
                         snprintf(statusMessage, sizeof(statusMessage), "Need %d wood, %d stone, and %d metal for a workshop", WORKSHOP_WOOD_COST, WORKSHOP_STONE_COST, WORKSHOP_METAL_COST);
                         statusTimer = 2.0f;
                     }
+                } else if (buildMode == BUILD_TAVERN) {
+                    if (currentAge < AGE_BRONZE) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Tavern requires Bronze Age");
+                        statusTimer = 1.7f;
+                    } else if (wood >= TAVERN_WOOD_COST && stone >= TAVERN_STONE_COST) {
+                        taverns[gx][gy] = true;
+                        wood -= TAVERN_WOOD_COST;
+                        stone -= TAVERN_STONE_COST;
+                        PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
+                        snprintf(statusMessage, sizeof(statusMessage), "Built tavern: boosts stability over time");
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a tavern", TAVERN_WOOD_COST, TAVERN_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
+                } else if (buildMode == BUILD_SMELTER) {
+                    if (currentAge < AGE_BRONZE) {
+                        snprintf(statusMessage, sizeof(statusMessage), "Smelter requires Bronze Age");
+                        statusTimer = 1.7f;
+                    } else if (wood >= SMELTER_WOOD_COST && stone >= SMELTER_STONE_COST) {
+                        smelters[gx][gy] = true;
+                        wood -= SMELTER_WOOD_COST;
+                        stone -= SMELTER_STONE_COST;
+                        PlayBuildSound();
+                        RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-6 Wood", RED);
+                        EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-6 Stone", (Color){200, 150, 100, 255});
+                        snprintf(statusMessage, sizeof(statusMessage), "Built smelter: converts ore into metal");
+                        statusTimer = 2.0f;
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Need %d wood and %d stone for a smelter", SMELTER_WOOD_COST, SMELTER_STONE_COST);
+                        statusTimer = 2.0f;
+                    }
                 } else if (buildMode == BUILD_BARRACKS) {
                     if (currentAge < AGE_MEDIEVAL) {
                         snprintf(statusMessage, sizeof(statusMessage), "Barracks requires Medieval Age");
@@ -509,6 +601,16 @@ int main(void) {
                 workshops[gx][gy] = false;
                 PlayRemoveSound();
                 snprintf(statusMessage, sizeof(statusMessage), "Removed workshop");
+                statusTimer = 1.7f;
+            } else if (taverns[gx][gy]) {
+                taverns[gx][gy] = false;
+                PlayRemoveSound();
+                snprintf(statusMessage, sizeof(statusMessage), "Removed tavern");
+                statusTimer = 1.7f;
+            } else if (smelters[gx][gy]) {
+                smelters[gx][gy] = false;
+                PlayRemoveSound();
+                snprintf(statusMessage, sizeof(statusMessage), "Removed smelter");
                 statusTimer = 1.7f;
             } else if (barracks[gx][gy]) {
                 barracks[gx][gy] = false;
@@ -606,9 +708,21 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
             }
+            if (IsKeyPressed(KEY_FOUR) && currentAge >= AGE_IRON && logistics == 0) {
+                logistics = 1;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Logistics research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_FIVE) && currentAge >= AGE_MEDIEVAL && commandDrills == 0) {
+                commandDrills = 1;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Command Drills research");
+                statusTimer = 2.0f;
+            }
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
                 int panelW = 450;
-                int panelH = 320;
+                int panelH = 410;
                 int panelX = (SCREEN_WIDTH - panelW) / 2;
                 int panelY = (SCREEN_HEIGHT - panelH) / 2;
                 Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
@@ -743,6 +857,17 @@ int main(void) {
             eventOreMult = 1.0f;
             eventStabilityDelta = 0.0f;
             eventEffectTimer = 0.0f;
+            InitializeCombatSystem(&combat);
+            logistics = 0;
+            commandDrills = 0;
+            logisticsResearch = 0.0f;
+            commandResearch = 0.0f;
+            objectiveType = 0;
+            objectiveTarget = 30;
+            objectiveRewardGoods = 6;
+            objectiveComplete = false;
+            monumentProgress = 0;
+            hasCoronation = false;
             currentAge = AGE_STONE;
             canAdvance = false;
             showAgeUpScreen = false;
@@ -771,7 +896,8 @@ int main(void) {
                 seasonTimer = 0.0f;
                 currentSeason = SEASON_SPRING;
             } else {
-                snprintf(statusMessage, sizeof(statusMessage), "No save file found");
+                const char *err = GetLastSaveError();
+                snprintf(statusMessage, sizeof(statusMessage), "Load failed: %s", (err && err[0]) ? err : "Unknown save error");
                 statusTimer = 2.0f;
             }
         }
@@ -793,6 +919,16 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
             }
+            if (IsKeyPressed(KEY_L) && currentAge >= AGE_IRON && logistics == 0) {
+                logistics = 1;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Logistics research");
+                statusTimer = 2.0f;
+            }
+            if (IsKeyPressed(KEY_K) && currentAge >= AGE_MEDIEVAL && commandDrills == 0) {
+                commandDrills = 1;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Command Drills research");
+                statusTimer = 2.0f;
+            }
             if (IsKeyPressed(KEY_F)) {
                 workPolicy = WORK_POLICY_FOOD;
                 snprintf(statusMessage, sizeof(statusMessage), "Work policy set: FOOD priority");
@@ -806,27 +942,92 @@ int main(void) {
                 snprintf(statusMessage, sizeof(statusMessage), "Work policy set: BALANCED");
                 statusTimer = 1.7f;
             }
-        }
-
-        int hutCount = CountHuts(huts);
-        int gathererCount = CountGatherers(gatherers);
-        int campfireCount = CountCampfires(campfires);
-        int roadCount = CountRoads(roads);
-        int mineCount = CountMines(mines);
-        int workshopCount = CountWorkshops(workshops);
-        
-        // Count smelters, taverns, and barracks
-        int smelterCount = 0, tavernCount = 0, barracksCount = 0;
-        for (int y = 0; y < MAP_H; y++) {
-            for (int x = 0; x < MAP_W; x++) {
-                if (smelters[x][y]) smelterCount++;
-                if (taverns[x][y]) tavernCount++;
-                if (barracks[x][y]) barracksCount++;
+            if (IsKeyPressed(KEY_C)) {
+                combat.rally_active = !combat.rally_active;
+                snprintf(statusMessage, sizeof(statusMessage), "Rally mode: %s (Ctrl+click map to set)", combat.rally_active ? "ON" : "OFF");
+                statusTimer = 1.7f;
+            }
+            if (IsKeyPressed(KEY_X)) {
+                combat.defense_active = !combat.defense_active;
+                snprintf(statusMessage, sizeof(statusMessage), "Defense zone: %s (Alt+click map to set)", combat.defense_active ? "ON" : "OFF");
+                statusTimer = 1.7f;
+            }
+            if (IsKeyPressed(KEY_TAB)) {
+                combat.target_priority = (combat.target_priority + 1) % 3;
+                const char *prio = (combat.target_priority == 1) ? "Weakest" : (combat.target_priority == 2) ? "Strongest" : "Nearest";
+                snprintf(statusMessage, sizeof(statusMessage), "Target priority: %s", prio);
+                statusTimer = 1.7f;
+            }
+            if (IsKeyPressed(KEY_O)) {
+                if (objectiveComplete) {
+                    objectiveType = (objectiveType + 1) % 3;
+                    if (objectiveType == 0) {
+                        objectiveTarget = 40;
+                        objectiveRewardGoods = 8;
+                    } else if (objectiveType == 1) {
+                        objectiveTarget = 80;
+                        objectiveRewardGoods = 10;
+                    } else {
+                        objectiveTarget = 18;
+                        objectiveRewardGoods = 12;
+                    }
+                    objectiveComplete = false;
+                    snprintf(statusMessage, sizeof(statusMessage), "New objective activated.");
+                    statusTimer = 1.8f;
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Current objective still active.");
+                    statusTimer = 1.6f;
+                }
             }
         }
         
+        if (!showAgeUpScreen && currentMenu == MENU_NONE && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (IsKeyDown(KEY_LEFT_CONTROL) && combat.rally_active) {
+                combat.rally_x = hovered.x;
+                combat.rally_y = hovered.y;
+                commandClickConsumed = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Rally point set (%.0f, %.0f)", hovered.x, hovered.y);
+                statusTimer = 1.7f;
+            } else if (IsKeyDown(KEY_LEFT_ALT) && combat.defense_active) {
+                combat.defense_x = hovered.x;
+                combat.defense_y = hovered.y;
+                commandClickConsumed = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Defense zone center set (%.0f, %.0f)", hovered.x, hovered.y);
+                statusTimer = 1.7f;
+            }
+        }
+
+        BuildingCounts counts = CountAllBuildings(
+            huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments
+        );
+        int hutCount = counts.huts;
+        int gathererCount = counts.gatherers;
+        int campfireCount = counts.campfires;
+        int roadCount = counts.roads;
+        int mineCount = counts.mines;
+        int workshopCount = counts.workshops;
+        int smelterCount = counts.smelters;
+        int tavernCount = counts.taverns;
+        int barracksCount = counts.barracks;
+        int monumentCount = counts.monuments;
+        
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
+        bool hasGatherer = (gathererCount > 0);
+        bool hasMine = (mineCount > 0);
+        bool hasWorkshop = (workshopCount > 0);
+        bool hasBarracks = (barracksCount > 0);
+        bool hasMilitia = (combat.militia_count > 0);
+
+        if (!onboardingDismissed) {
+            if (onboardingStep < 1 && hasGatherer) onboardingStep = 1;
+            if (onboardingStep < 2 && currentAge >= AGE_BRONZE) onboardingStep = 2;
+            if (onboardingStep < 3 && hasMine) onboardingStep = 3;
+            if (onboardingStep < 4 && currentAge >= AGE_IRON) onboardingStep = 4;
+            if (onboardingStep < 5 && hasWorkshop) onboardingStep = 5;
+            if (onboardingStep < 6 && currentAge >= AGE_MEDIEVAL) onboardingStep = 6;
+            if (onboardingStep < 7 && hasBarracks && hasMilitia) onboardingStep = 7;
+        }
 
         if (!showAgeUpScreen) {
             UpdateVillagers(villagers, dt, roads);
@@ -861,6 +1062,8 @@ int main(void) {
             workshopOutput = 0;
             smelterBlocked = false;
             workshopBlocked = false;
+            tavernOutput = 0;
+            barracksOutput = 0;
 
             AssignGathererJobs(villagers, gatherers);
 
@@ -875,6 +1078,9 @@ int main(void) {
             }
 
             int foodProduction = workingGatherers * GATHERER_FOOD_PRODUCTION + campfireCount * CAMPFIRE_FOOD_BONUS;
+            if (logistics == 2) {
+                foodProduction = (int)(foodProduction * 1.15f);
+            }
             
             // Check for forest bonus - count gatherers working in forest tiles
             float forestBonus = 1.0f;
@@ -950,6 +1156,9 @@ int main(void) {
             // Smelter production: converts ore + wood into metal
             if (smelterCount > 0) {
                 int smeltProduction = smelterCount;
+                if (logistics == 2) {
+                    smeltProduction += smelterCount / 2;
+                }
                 if (ore >= smeltProduction && wood >= smeltProduction) {
                     ore -= smeltProduction;
                     wood -= smeltProduction;
@@ -978,13 +1187,24 @@ int main(void) {
                     if (metal >= workshopDemand) {
                         metal -= workshopDemand;
                         goods += workshopCount;
+                        if (logistics == 2) goods += workshopCount / 2;
                         workshopOutput = workshopCount;
                     } else {
                         workshopBlocked = true;
                     }
                 }
             }
-            
+
+            // Tavern service: consumes food to produce stability and small goods
+            if (tavernCount > 0 && food >= tavernCount) {
+                food -= tavernCount;
+                tavernOutput = tavernCount;
+                stability += tavernCount * 0.8f;
+                if (tickCount % 3 == 0) {
+                    goods += tavernCount / 2;
+                }
+            }
+             
             // Barracks militia training (Medieval Age or later, 1 militia per 5 ticks per barracks)
             if (currentAge >= AGE_MEDIEVAL && barracksCount > 0) {
                 if (tickCount % 5 == 0) {
@@ -992,6 +1212,7 @@ int main(void) {
                         for (int bx = 0; bx < MAP_W; bx++) {
                             if (barracks[bx][by]) {
                                 SpawnMilitia(&combat, bx, by);
+                                barracksOutput++;
                             }
                         }
                     }
@@ -1019,6 +1240,22 @@ int main(void) {
                 if (defenseResearch >= 100.0f) {
                     defense = 2;
                     snprintf(statusMessage, sizeof(statusMessage), "Defense complete! Barracks stronger");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (logistics == 1) {
+                logisticsResearch += 10.0f;
+                if (logisticsResearch >= 100.0f) {
+                    logistics = 2;
+                    snprintf(statusMessage, sizeof(statusMessage), "Logistics complete! +economy throughput");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (commandDrills == 1) {
+                commandResearch += 10.0f;
+                if (commandResearch >= 100.0f) {
+                    commandDrills = 2;
+                    snprintf(statusMessage, sizeof(statusMessage), "Command Drills complete! Better militia readiness");
                     statusTimer = 3.0f;
                 }
             }
@@ -1099,6 +1336,32 @@ int main(void) {
             // Scholar bonus: +5% stability per scholar
             if (scholarCount > 0) {
                 targetStability += scholarCount * 2.0f;
+            }
+
+            if (goods > 0 && monumentCount > 0 && currentAge >= AGE_IRON) {
+                int ritualUse = monumentCount * 2;
+                if (goods >= ritualUse) {
+                    goods -= ritualUse;
+                    monumentProgress += ritualUse;
+                    if (monumentProgress >= 100 && !hasCoronation) {
+                        hasCoronation = true;
+                        hasWon = true;
+                        snprintf(statusMessage, sizeof(statusMessage), "Coronation complete! Your kingdom enters a golden age.");
+                        statusTimer = 4.0f;
+                    }
+                }
+            }
+            if (!objectiveComplete) {
+                int progressValue = 0;
+                if (objectiveType == 0) progressValue = goods;
+                else if (objectiveType == 1) progressValue = stability >= 0.0f ? (int)stability : 0;
+                else if (objectiveType == 2) progressValue = combat.militia_count;
+                if (progressValue >= objectiveTarget) {
+                    objectiveComplete = true;
+                    goods += objectiveRewardGoods;
+                    snprintf(statusMessage, sizeof(statusMessage), "Objective complete! +%d goods (Press O)", objectiveRewardGoods);
+                    statusTimer = 3.0f;
+                }
             }
             
             // Winter penalty: harder times when snow falls
@@ -1304,6 +1567,18 @@ int main(void) {
                 if (workshops[x][y]) {
                     fill = (Color){222, 198, 122, 255};
                 }
+                if (smelters[x][y]) {
+                    fill = (Color){174, 133, 93, 255};
+                }
+                if (taverns[x][y]) {
+                    fill = (Color){183, 116, 88, 255};
+                }
+                if (barracks[x][y]) {
+                    fill = (Color){160, 95, 95, 255};
+                }
+                if (monuments[x][y]) {
+                    fill = (Color){227, 198, 140, 255};
+                }
 
                 if (campfires[x][y]) {
                     fill = (Color){221, 176, 120, 255};
@@ -1339,6 +1614,12 @@ int main(void) {
                 } else if (workshops[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
                     DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
+                } else if (smelters[x][y]) {
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.smelter, x, y, zoom, camOffset, scale);
+                } else if (taverns[x][y]) {
+                    float scale = GetPlacementAnimScale(&placementAnims, x, y);
+                    DrawSpriteAtGrid(&textures, &textures.tavern, x, y, zoom, camOffset, scale);
                 } else if (barracks[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
                     DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
@@ -1405,6 +1686,14 @@ int main(void) {
                 Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
                 DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
                 DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){112, 92, 46, 180});
+            } else if (buildMode == BUILD_SMELTER) {
+                Rectangle smelterGhost = {p.x - tw * 0.18f, p.y - th * 0.56f, tw * 0.36f, th * 0.52f};
+                DrawRectangleRounded(smelterGhost, 0.15f, 4, (Color){174, 133, 93, 150});
+                DrawRectangleLinesEx(smelterGhost, 2.0f, (Color){120, 82, 50, 180});
+            } else if (buildMode == BUILD_TAVERN) {
+                Rectangle tavernGhost = {p.x - tw * 0.18f, p.y - th * 0.56f, tw * 0.36f, th * 0.52f};
+                DrawRectangleRounded(tavernGhost, 0.15f, 4, (Color){183, 116, 88, 150});
+                DrawRectangleLinesEx(tavernGhost, 2.0f, (Color){130, 75, 55, 180});
             } else if (buildMode == BUILD_BARRACKS) {
                 Rectangle barracksGhost = {p.x - tw * 0.19f, p.y - th * 0.58f, tw * 0.38f, th * 0.54f};
                 DrawRectangleRounded(barracksGhost, 0.15f, 4, (Color){156, 91, 76, 150});
@@ -1489,6 +1778,36 @@ int main(void) {
         // Draw status message
         DrawStatusMessage(statusMessage);
         
+        if (!onboardingDismissed && currentMenu == MENU_NONE && !showAgeUpScreen) {
+            const char *hint = NULL;
+            if (onboardingStep == 0) hint = "Onboarding: Open BUILD and place a Gatherer to secure food income.";
+            else if (onboardingStep == 1) hint = "Onboarding: Reach Bronze Age, then build a Mine for ore production.";
+            else if (onboardingStep == 2) hint = "Onboarding: Build your first Mine to start industry.";
+            else if (onboardingStep == 3) hint = "Onboarding: Reach Iron Age and add a Workshop for goods.";
+            else if (onboardingStep == 4) hint = "Onboarding: Build a Workshop and keep Metal flowing.";
+            else if (onboardingStep == 5) hint = "Onboarding: Reach Medieval Age and place a Barracks.";
+            else if (onboardingStep == 6) hint = "Onboarding: Train militia, then use C/X/TAB for combat commands.";
+            else if (onboardingStep == 7) hint = "Onboarding complete: Build Monument and reach Coronation with goods.";
+            DrawOnboardingHint(hint, SCREEN_WIDTH, SCREEN_HEIGHT);
+            if (IsKeyPressed(KEY_H)) {
+                onboardingDismissed = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Onboarding hints hidden (press H to keep hidden this session).");
+                statusTimer = 1.6f;
+            }
+        }
+        if (currentMenu == MENU_NONE && !showAgeUpScreen) {
+            const char *objName = "Goods Stockpile";
+            int objValue = goods;
+            if (objectiveType == 1) {
+                objName = "High Stability";
+                objValue = (int)stability;
+            } else if (objectiveType == 2) {
+                objName = "Militia Force";
+                objValue = combat.militia_count;
+            }
+            DrawOnboardingHint(TextFormat("Objective: %s (%d/%d)%s [O]=Next", objName, objValue, objectiveTarget, objectiveComplete ? " *DONE*" : ""), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
+        }
+        
         // Draw settings menu
         DrawSettingsMenu(&settings, SCREEN_WIDTH, SCREEN_HEIGHT);
         HandleSettingsInput(&settings, mouse, IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
@@ -1521,6 +1840,7 @@ int main(void) {
                          smelterOutput, workshopOutput,
                          smelterBlocked, workshopBlocked,
                          workPolicy, emergencyFoodPolicy,
+                         combat.rally_active, combat.defense_active, combat.target_priority,
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
@@ -1566,7 +1886,7 @@ int main(void) {
                 }
             }
         } else if (currentMenu == MENU_RESEARCH) {
-            DrawResearchMenu(advancedFarming, metalworking, defense, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+            DrawResearchMenu(advancedFarming, metalworking, defense, logistics, commandDrills, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_SETTINGS) {
             DrawMenuSettings(SCREEN_WIDTH, SCREEN_HEIGHT);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {

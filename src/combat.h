@@ -11,7 +11,9 @@
 // Unit types
 typedef enum {
     UNIT_TYPE_MILITIA = 0,
-    UNIT_TYPE_BARBARIAN = 1
+    UNIT_TYPE_BARBARIAN = 1,
+    UNIT_TYPE_BARBARIAN_RAIDER = 2,
+    UNIT_TYPE_BARBARIAN_BRUTE = 3
 } UnitType;
 
 // Unit state
@@ -39,6 +41,14 @@ typedef struct CombatSystem {
     int militia_count;          // Current militia alive
     int barbarian_count;        // Current barbarians alive
     bool combat_active;         // Whether combat is happening
+    float rally_x;              // Militia rally target X (grid-space)
+    float rally_y;              // Militia rally target Y (grid-space)
+    bool rally_active;          // Rally command enabled
+    float defense_x;            // Defensive zone center X (grid-space)
+    float defense_y;            // Defensive zone center Y (grid-space)
+    float defense_radius;       // Defensive zone radius (tiles)
+    bool defense_active;        // Defensive command enabled
+    int target_priority;        // 0=nearest, 1=weakest, 2=strongest
 } CombatSystem;
 
 // Initialization

@@ -2,6 +2,7 @@
 #define SIM_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define MAP_W 30
 #define MAP_H 30
@@ -144,6 +145,19 @@ typedef struct {
     Age requiredAge;
 } BuildingDef;
 
+typedef struct {
+    int huts;
+    int gatherers;
+    int campfires;
+    int roads;
+    int mines;
+    int workshops;
+    int smelters;
+    int taverns;
+    int barracks;
+    int monuments;
+} BuildingCounts;
+
 // Building definitions table
 extern const BuildingDef BuildingDefs[10];
 
@@ -172,6 +186,18 @@ int CountCampfires(bool campfires[MAP_W][MAP_H]);
 int CountRoads(bool roads[MAP_W][MAP_H]);
 int CountMines(bool mines[MAP_W][MAP_H]);
 int CountWorkshops(bool workshops[MAP_W][MAP_H]);
+BuildingCounts CountAllBuildings(
+    bool huts[MAP_W][MAP_H],
+    bool gatherers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    bool roads[MAP_W][MAP_H],
+    bool mines[MAP_W][MAP_H],
+    bool workshops[MAP_W][MAP_H],
+    bool smelters[MAP_W][MAP_H],
+    bool taverns[MAP_W][MAP_H],
+    bool barracks[MAP_W][MAP_H],
+    bool monuments[MAP_W][MAP_H]
+);
 
 // Villager counters and queries
 int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY);
@@ -190,6 +216,10 @@ PlaceRuleResult ValidatePlacement(
     bool roads[MAP_W][MAP_H],
     bool mines[MAP_W][MAP_H],
     bool workshops[MAP_W][MAP_H],
+    bool smelters[MAP_W][MAP_H],
+    bool taverns[MAP_W][MAP_H],
+    bool barracks[MAP_W][MAP_H],
+    bool monuments[MAP_W][MAP_H],
     Villager villagers[MAX_VILLAGERS]
 );
 
@@ -269,5 +299,6 @@ bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *sta
              bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
              bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
              bool mines[MAP_W][MAP_H], bool workshops[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]);
+const char *GetLastSaveError(void);
 
 #endif // SIM_H

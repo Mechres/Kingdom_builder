@@ -72,6 +72,7 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
 
 // Status feedback
 void DrawStatusMessage(const char* msg);
+void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight);
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth);
 
 // AoE-style HUD bar
@@ -84,6 +85,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
+                       bool rallyActive, bool defenseActive, int targetPriority,
                        Age age, int screenWidth, int screenHeight);
 
 // Game state screens
@@ -96,7 +98,7 @@ void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, 
 void DrawDifficultyMenu(int screenW, int screenH);
 void DrawMainMenu(int screenW, int screenH);
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH);
-void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH);
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills, Age currentAge, int screenW, int screenH);
 void DrawMenuSettings(int screenW, int screenH);
 void DrawSaveLoadMenu(int screenW, int screenH);
 MenuState HandleMenuInput(MenuState currentMenu);

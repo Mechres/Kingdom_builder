@@ -6,6 +6,32 @@
 #include <string.h>
 
 const char *SAVE_FILE = "kingdom_builder_save.dat";
+static const uint32_t SAVE_MAGIC = 0x4B425356; // KBSV
+static const uint32_t SAVE_SCHEMA_VERSION = 2;
+static char gLastSaveError[128] = "";
+
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t payload_size;
+} SaveHeader;
+
+typedef struct {
+    Age currentAge;
+    int food, wood, stone, metal;
+    float stability;
+    bool huts[MAP_W][MAP_H];
+    bool gatherers[MAP_W][MAP_H];
+    bool campfires[MAP_W][MAP_H];
+    bool roads[MAP_W][MAP_H];
+    bool mines[MAP_W][MAP_H];
+    bool workshops[MAP_W][MAP_H];
+    Villager villagers[MAX_VILLAGERS];
+} LegacyGameSaveDataV1;
+
+const char *GetLastSaveError(void) {
+    return gLastSaveError;
+}
 
 // Building definitions table - single source of truth for all building properties
 const BuildingDef BuildingDefs[10] = {
@@ -151,6 +177,36 @@ int CountWorkshops(bool workshops[MAP_W][MAP_H]) {
     return count;
 }
 
+BuildingCounts CountAllBuildings(
+    bool huts[MAP_W][MAP_H],
+    bool gatherers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    bool roads[MAP_W][MAP_H],
+    bool mines[MAP_W][MAP_H],
+    bool workshops[MAP_W][MAP_H],
+    bool smelters[MAP_W][MAP_H],
+    bool taverns[MAP_W][MAP_H],
+    bool barracks[MAP_W][MAP_H],
+    bool monuments[MAP_W][MAP_H]
+) {
+    BuildingCounts counts = {0};
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (huts[x][y]) counts.huts++;
+            if (gatherers[x][y]) counts.gatherers++;
+            if (campfires[x][y]) counts.campfires++;
+            if (roads[x][y]) counts.roads++;
+            if (mines[x][y]) counts.mines++;
+            if (workshops[x][y]) counts.workshops++;
+            if (smelters[x][y]) counts.smelters++;
+            if (taverns[x][y]) counts.taverns++;
+            if (barracks[x][y]) counts.barracks++;
+            if (monuments[x][y]) counts.monuments++;
+        }
+    }
+    return counts;
+}
+
 int CountVillagersAtHome(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
     int count = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -208,9 +264,14 @@ PlaceRuleResult ValidatePlacement(
     bool roads[MAP_W][MAP_H],
     bool mines[MAP_W][MAP_H],
     bool workshops[MAP_W][MAP_H],
+    bool smelters[MAP_W][MAP_H],
+    bool taverns[MAP_W][MAP_H],
+    bool barracks[MAP_W][MAP_H],
+    bool monuments[MAP_W][MAP_H],
     Villager villagers[MAX_VILLAGERS]
 ) {
-    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy] || roads[gx][gy] || mines[gx][gy] || workshops[gx][gy]) {
+    if (huts[gx][gy] || gatherers[gx][gy] || campfires[gx][gy] || roads[gx][gy] || mines[gx][gy] || workshops[gx][gy] ||
+        smelters[gx][gy] || taverns[gx][gy] || barracks[gx][gy] || monuments[gx][gy]) {
         return PLACE_BLOCKED_BUILDING;
     }
 
@@ -859,7 +920,10 @@ bool SaveGame(Age age, int food, int wood, int stone, int metal, float stability
              bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
              bool mines[MAP_W][MAP_H], bool workshops[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
     FILE *file = fopen(SAVE_FILE, "wb");
-    if (!file) return false;
+    if (!file) {
+        snprintf(gLastSaveError, sizeof(gLastSaveError), "Failed to open save file for writing");
+        return false;
+    }
 
     GameSaveData data = {0};
     data.currentAge = age;
@@ -876,8 +940,19 @@ bool SaveGame(Age age, int food, int wood, int stone, int metal, float stability
     memcpy(data.workshops, workshops, sizeof(data.workshops));
     memcpy(data.villagers, villagers, sizeof(data.villagers));
 
-    fwrite(&data, sizeof(GameSaveData), 1, file);
+    SaveHeader header = {0};
+    header.magic = SAVE_MAGIC;
+    header.version = SAVE_SCHEMA_VERSION;
+    header.payload_size = (uint32_t)sizeof(GameSaveData);
+
+    if (fwrite(&header, sizeof(SaveHeader), 1, file) != 1 ||
+        fwrite(&data, sizeof(GameSaveData), 1, file) != 1) {
+        fclose(file);
+        snprintf(gLastSaveError, sizeof(gLastSaveError), "Failed to write save data");
+        return false;
+    }
     fclose(file);
+    gLastSaveError[0] = '\0';
     return true;
 }
 
@@ -886,27 +961,74 @@ bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *sta
              bool campfires[MAP_W][MAP_H], bool roads[MAP_W][MAP_H],
              bool mines[MAP_W][MAP_H], bool workshops[MAP_W][MAP_H], Villager villagers[MAX_VILLAGERS]) {
     FILE *file = fopen(SAVE_FILE, "rb");
-    if (!file) return false;
+    if (!file) {
+        snprintf(gLastSaveError, sizeof(gLastSaveError), "No save file found");
+        return false;
+    }
 
-    GameSaveData data;
-    size_t read = fread(&data, sizeof(GameSaveData), 1, file);
+    SaveHeader header = {0};
+    size_t readHeader = fread(&header, sizeof(SaveHeader), 1, file);
+    if (readHeader == 1 && header.magic == SAVE_MAGIC) {
+        if (header.version != SAVE_SCHEMA_VERSION) {
+            fclose(file);
+            snprintf(gLastSaveError, sizeof(gLastSaveError), "Unsupported save version: %u", header.version);
+            return false;
+        }
+        if (header.payload_size != sizeof(GameSaveData)) {
+            fclose(file);
+            snprintf(gLastSaveError, sizeof(gLastSaveError), "Save payload mismatch");
+            return false;
+        }
+
+        GameSaveData data = {0};
+        size_t read = fread(&data, sizeof(GameSaveData), 1, file);
+        fclose(file);
+        if (read != 1) {
+            snprintf(gLastSaveError, sizeof(gLastSaveError), "Save file is truncated or corrupted");
+            return false;
+        }
+
+        *age = data.currentAge;
+        *food = data.food;
+        *wood = data.wood;
+        *stone = data.stone;
+        *metal = data.metal;
+        *stability = data.stability;
+        memcpy(huts, data.huts, sizeof(data.huts));
+        memcpy(gatherers, data.gatherers, sizeof(data.gatherers));
+        memcpy(campfires, data.campfires, sizeof(data.campfires));
+        memcpy(roads, data.roads, sizeof(data.roads));
+        memcpy(mines, data.mines, sizeof(data.mines));
+        memcpy(workshops, data.workshops, sizeof(data.workshops));
+        memcpy(villagers, data.villagers, sizeof(data.villagers));
+        gLastSaveError[0] = '\0';
+        return true;
+    }
+
+    // Backward compatibility: legacy v1 save had no header (raw GameSaveData blob).
+    rewind(file);
+    LegacyGameSaveDataV1 legacy = {0};
+    size_t readLegacy = fread(&legacy, sizeof(LegacyGameSaveDataV1), 1, file);
     fclose(file);
+    if (readLegacy != 1) {
+        snprintf(gLastSaveError, sizeof(gLastSaveError), "Legacy save corrupted");
+        return false;
+    }
 
-    if (read != 1) return false;
-
-    *age = data.currentAge;
-    *food = data.food;
-    *wood = data.wood;
-    *stone = data.stone;
-    *metal = data.metal;
-    *stability = data.stability;
-    memcpy(huts, data.huts, sizeof(data.huts));
-    memcpy(gatherers, data.gatherers, sizeof(data.gatherers));
-    memcpy(campfires, data.campfires, sizeof(data.campfires));
-    memcpy(roads, data.roads, sizeof(data.roads));
-    memcpy(mines, data.mines, sizeof(data.mines));
-    memcpy(workshops, data.workshops, sizeof(data.workshops));
-    memcpy(villagers, data.villagers, sizeof(data.villagers));
+    *age = legacy.currentAge;
+    *food = legacy.food;
+    *wood = legacy.wood;
+    *stone = legacy.stone;
+    *metal = legacy.metal;
+    *stability = legacy.stability;
+    memcpy(huts, legacy.huts, sizeof(legacy.huts));
+    memcpy(gatherers, legacy.gatherers, sizeof(legacy.gatherers));
+    memcpy(campfires, legacy.campfires, sizeof(legacy.campfires));
+    memcpy(roads, legacy.roads, sizeof(legacy.roads));
+    memcpy(mines, legacy.mines, sizeof(legacy.mines));
+    memcpy(workshops, legacy.workshops, sizeof(legacy.workshops));
+    memcpy(villagers, legacy.villagers, sizeof(legacy.villagers));
+    gLastSaveError[0] = '\0';
 
     return true;
 }

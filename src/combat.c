@@ -16,6 +16,14 @@ void InitializeCombatSystem(CombatSystem *combat) {
     combat->militia_count = 0;
     combat->barbarian_count = 0;
     combat->combat_active = false;
+    combat->rally_x = 15.0f;
+    combat->rally_y = 15.0f;
+    combat->rally_active = false;
+    combat->defense_x = 15.0f;
+    combat->defense_y = 15.0f;
+    combat->defense_radius = 6.0f;
+    combat->defense_active = false;
+    combat->target_priority = 0;
     
     for (int i = 0; i < MAX_UNITS; i++) {
         combat->units[i].alive = false;
@@ -55,6 +63,7 @@ void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y) {
     int idx = combat->unit_count;
     Unit *unit = &combat->units[idx];
     
+    int variantRoll = rand() % 100;
     int max_hp = (int)(BARBARIAN_HEALTH * combat->difficulty_multiplier);
     
     unit->x = grid_x;
@@ -63,11 +72,18 @@ void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y) {
     unit->sub_y = (float)grid_y;
     unit->target_x = 15.0f + (rand() % 10);  // Random patrol target
     unit->target_y = 15.0f + (rand() % 10);
-    unit->hp = max_hp;
-    unit->max_hp = max_hp;
     unit->move_timer = 0.0f;
     unit->target_unit_idx = -1;
     unit->type = UNIT_TYPE_BARBARIAN;
+    if (variantRoll < 25) {
+        unit->type = UNIT_TYPE_BARBARIAN_RAIDER;
+        max_hp = (int)(BARBARIAN_HEALTH * 0.75f * combat->difficulty_multiplier);
+    } else if (variantRoll > 82) {
+        unit->type = UNIT_TYPE_BARBARIAN_BRUTE;
+        max_hp = (int)(BARBARIAN_HEALTH * 1.6f * combat->difficulty_multiplier);
+    }
+    unit->hp = max_hp;
+    unit->max_hp = max_hp;
     unit->is_attacking = false;
     unit->attack_cooldown = 0.0f;
     unit->alive = true;
@@ -134,10 +150,58 @@ int FindNearestEnemyUnit(CombatSystem *combat, int unit_idx, float range) {
     return nearest_idx;
 }
 
+static int FindPriorityEnemyUnit(CombatSystem *combat, int unit_idx, float range) {
+    if (unit_idx < 0 || unit_idx >= combat->unit_count) return -1;
+    Unit *source = &combat->units[unit_idx];
+    if (!source->alive) return -1;
+
+    int best_idx = -1;
+    float best_dist = range + 1.0f;
+    int best_hp = 0;
+
+    for (int i = 0; i < combat->unit_count; i++) {
+        if (i == unit_idx) continue;
+        Unit *other = &combat->units[i];
+        if (!other->alive || other->type == source->type) continue;
+
+        float dist = GetUnitDistance(source->sub_x, source->sub_y, other->sub_x, other->sub_y);
+        if (dist > range) continue;
+
+        if (combat->target_priority == 1) {
+            // Weakest first
+            if (best_idx < 0 || other->hp < best_hp || (other->hp == best_hp && dist < best_dist)) {
+                best_idx = i;
+                best_hp = other->hp;
+                best_dist = dist;
+            }
+        } else if (combat->target_priority == 2) {
+            // Strongest first
+            if (best_idx < 0 || other->hp > best_hp || (other->hp == best_hp && dist < best_dist)) {
+                best_idx = i;
+                best_hp = other->hp;
+                best_dist = dist;
+            }
+        } else {
+            // Nearest first (default)
+            if (dist < best_dist) {
+                best_idx = i;
+                best_dist = dist;
+            }
+        }
+    }
+
+    return best_idx;
+}
+
 void UpdateUnitMovement(Unit *unit, float dt) {
     if (!unit->alive) return;
     
     float speed = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_MOVEMENT_SPEED : BARBARIAN_MOVEMENT_SPEED;
+    if (unit->type == UNIT_TYPE_BARBARIAN_RAIDER) {
+        speed *= 1.35f;
+    } else if (unit->type == UNIT_TYPE_BARBARIAN_BRUTE) {
+        speed *= 0.7f;
+    }
     float dx = unit->target_x - unit->sub_x;
     float dy = unit->target_y - unit->sub_y;
     float dist = sqrtf(dx * dx + dy * dy);
@@ -172,7 +236,7 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
     
     // Find enemy to attack
     float attack_range = (unit->type == UNIT_TYPE_MILITIA) ? UNIT_ATTACK_RANGE : BARBARIAN_ATTACK_RANGE;
-    int target_idx = FindNearestEnemyUnit(combat, unit_idx, attack_range);
+    int target_idx = FindPriorityEnemyUnit(combat, unit_idx, attack_range);
     
     if (target_idx >= 0) {
         Unit *target = &combat->units[target_idx];
@@ -193,6 +257,11 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
                 int scaled_damage = (unit->type == UNIT_TYPE_MILITIA)
                     ? MILITIA_DAMAGE
                     : (int)(BARBARIAN_DAMAGE * combat->difficulty_multiplier);
+                if (unit->type == UNIT_TYPE_BARBARIAN_RAIDER) {
+                    scaled_damage = (int)(scaled_damage * 0.75f);
+                } else if (unit->type == UNIT_TYPE_BARBARIAN_BRUTE) {
+                    scaled_damage = (int)(scaled_damage * 1.55f);
+                }
                 
                 target->hp -= scaled_damage;
                 unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
@@ -228,6 +297,20 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
     // Update all units
     for (int i = 0; i < combat->unit_count; i++) {
         if (!combat->units[i].alive) continue;
+        if (combat->units[i].type == UNIT_TYPE_MILITIA) {
+            if (combat->defense_active) {
+                float d = GetUnitDistance(combat->units[i].sub_x, combat->units[i].sub_y, combat->defense_x, combat->defense_y);
+                if (d > combat->defense_radius) {
+                    combat->units[i].target_x = combat->defense_x;
+                    combat->units[i].target_y = combat->defense_y;
+                }
+            } else if (combat->rally_active) {
+                if (!combat->units[i].is_attacking) {
+                    combat->units[i].target_x = combat->rally_x;
+                    combat->units[i].target_y = combat->rally_y;
+                }
+            }
+        }
         
         UpdateUnitMovement(&combat->units[i], dt);
         UpdateUnitCombat(combat, i);
