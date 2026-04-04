@@ -346,7 +346,7 @@ void DrawMainMenu(int screenW, int screenH) {
     
     // Menu panel - larger for better visual impact
     int panelW = 420;
-    int panelH = 340;
+    int panelH = 460;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
@@ -390,6 +390,16 @@ void DrawMainMenu(int screenW, int screenH) {
     
     DrawText("SETTINGS", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
     DrawText("Game options and toggles", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    
+    // Ctrl+S - QUICK SAVE
+    optionY += optionSpacing;
+    Color saveBtnColor = (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyDown(KEY_S)) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyDown(KEY_S)) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, saveBtnColor);
+    DrawText("V", panelX + 39, optionY + 2, 14, saveBtnColor);
+    
+    DrawText("SAVE", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Save or load your game", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
     // Instructions at bottom with separator
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
@@ -578,12 +588,80 @@ void DrawMenuSettings(int screenW, int screenH) {
     DrawText("More settings coming soon!", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
+void DrawSaveLoadMenu(int screenW, int screenH) {
+    // Dark overlay
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
+    
+    // Menu panel
+    int panelW = 500;
+    int panelH = 400;
+    int panelX = (screenW - panelW) / 2;
+    int panelY = (screenH - panelH) / 2;
+    
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    
+    // Title
+    DrawText("SAVE & LOAD GAME", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
+    
+    // Two columns: Save and Load
+    int colWidth = (panelW - 60) / 2;
+    int col1X = panelX + 20;
+    int col2X = panelX + 20 + colWidth + 20;
+    int contentY = panelY + 65;
+    
+    // SAVE COLUMN
+    DrawText("SAVE GAME", col1X, contentY, 18, (Color){200, 200, 200, 255});
+    DrawLine(col1X, contentY + 22, col1X + colWidth, contentY + 22, (Color){100, 90, 80, 150});
+    
+    int slotY = contentY + 40;
+    int slotSpacing = 50;
+    
+    for (int i = 1; i <= 5; i++) {
+        // Slot button background
+        Rectangle slot = {(float)col1X, (float)slotY, (float)colWidth, 40};
+        DrawRectangleRounded(slot, 0.05f, 4, (Color){60, 55, 50, 200});
+        DrawRectangleRoundedLines(slot, 0.05f, 4, (Color){100, 90, 80, 150});
+        
+        // Slot number and info
+        DrawText(TextFormat("Slot %d", i), col1X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
+        DrawText(TextFormat("[Ctrl+%d]", i), col1X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
+        
+        slotY += slotSpacing;
+    }
+    
+    // LOAD COLUMN
+    DrawText("LOAD GAME", col2X, contentY, 18, (Color){200, 200, 200, 255});
+    DrawLine(col2X, contentY + 22, col2X + colWidth, contentY + 22, (Color){100, 90, 80, 150});
+    
+    slotY = contentY + 40;
+    for (int i = 1; i <= 5; i++) {
+        // Slot button background
+        Rectangle slot = {(float)col2X, (float)slotY, (float)colWidth, 40};
+        DrawRectangleRounded(slot, 0.05f, 4, (Color){60, 55, 50, 200});
+        DrawRectangleRoundedLines(slot, 0.05f, 4, (Color){100, 90, 80, 150});
+        
+        // Slot number and info
+        DrawText(TextFormat("Slot %d", i), col2X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
+        DrawText(TextFormat("[Alt+%d]", i), col2X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
+        
+        slotY += slotSpacing;
+    }
+    
+    // Instructions at bottom
+    DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
+    DrawText("ESC - Back to main menu", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+}
+
 MenuState HandleMenuInput(MenuState currentMenu) {
     // From main menu
     if (currentMenu == MENU_MAIN) {
         if (IsKeyPressed(KEY_B)) return MENU_BUILD;
         if (IsKeyPressed(KEY_RIGHT_BRACKET)) return MENU_RESEARCH;  // Using ] for research in menu (R is taken)
         if (IsKeyPressed(KEY_S)) return MENU_SETTINGS;
+        if (IsKeyPressed(KEY_V)) return MENU_SAVE;  // V for saVe
     }
     
     return currentMenu;

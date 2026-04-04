@@ -25,6 +25,10 @@ bool PersistGameToFile(int slot_number, GameSaveData *data);
 bool RestoreGameFromFile(int slot_number, GameSaveData *out_data);
 bool DeleteSave(int slot_number);
 
+// Simple save/load operations (for UI menu - stores placeholder for now)
+bool SaveGameToSlot(int slot_number);
+bool LoadGameFromSlot(int slot_number);
+
 // Utilities
 SaveInfo GetSaveInfo(int slot_number);
 bool SaveExists(int slot_number);

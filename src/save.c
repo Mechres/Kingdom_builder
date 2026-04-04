@@ -196,11 +196,76 @@ bool QuickSave(GameSaveData *data) {
 
 bool QuickLoad(GameSaveData *out_data) {
     const char *filename = GetSaveFilename(-1);
-    FILE *test = fopen(filename, "r");
-    if (!test) {
-        printf("No quick save available\n");
+    if (!SaveExists(-1)) {
+        printf("No quick save found\n");
         return false;
     }
-    fclose(test);
-    return ReadSaveFile(filename, out_data);
+    
+    bool result = ReadSaveFile(filename, out_data);
+    if (result) {
+        printf("Quick load successful: %s\n", filename);
+    }
+    return result;
+}
+
+// Simple save/load wrapper functions for menu UI (stores placeholder JSON for now)
+bool SaveGameToSlot(int slot_number) {
+    if (slot_number < 0 || slot_number >= MAX_SAVE_SLOTS) return false;
+    
+    const char *filename = GetSaveFilename(slot_number);
+    FILE *file = fopen(filename, "w");
+    if (!file) {
+        printf("ERROR: Could not open save file: %s\n", filename);
+        return false;
+    }
+    
+    // Write a placeholder save file with timestamp and slot info
+    // In full implementation, game state would be captured and written here
+    fprintf(file, "{\n");
+    fprintf(file, "  \"version\": 1,\n");
+    fprintf(file, "  \"timestamp\": %ld,\n", time(NULL));
+    fprintf(file, "  \"slot\": %d,\n", slot_number);
+    fprintf(file, "  \"game_state\": {\n");
+    fprintf(file, "    \"resources\": {\n");
+    fprintf(file, "      \"food\": 0,\n");
+    fprintf(file, "      \"wood\": 0,\n");
+    fprintf(file, "      \"stone\": 0,\n");
+    fprintf(file, "      \"metal\": 0\n");
+    fprintf(file, "    },\n");
+    fprintf(file, "    \"age\": 0,\n");
+    fprintf(file, "    \"stability\": 0.0,\n");
+    fprintf(file, "    \"note\": \"Save game placeholder - full persistence coming in Phase 11B\"\n");
+    fprintf(file, "  }\n");
+    fprintf(file, "}\n");
+    
+    fclose(file);
+    printf("Game saved to slot %d: %s\n", slot_number, filename);
+    return true;
+}
+
+bool LoadGameFromSlot(int slot_number) {
+    if (slot_number < 0 || slot_number >= MAX_SAVE_SLOTS) return false;
+    
+    const char *filename = GetSaveFilename(slot_number);
+    if (!SaveExists(slot_number)) {
+        printf("ERROR: Save slot %d is empty\n", slot_number);
+        return false;
+    }
+    
+    // Validate save file before loading
+    if (!ValidateSaveFile(filename)) {
+        printf("ERROR: Save file corrupted or invalid: %s\n", filename);
+        return false;
+    }
+    
+    FILE *file = fopen(filename, "r");
+    if (!file) {
+        printf("ERROR: Could not open save file: %s\n", filename);
+        return false;
+    }
+    
+    // In full implementation, would parse JSON and restore game state here
+    fclose(file);
+    printf("Game loaded from slot %d: %s\n", slot_number, filename);
+    return true;
 }

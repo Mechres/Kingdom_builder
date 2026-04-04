@@ -4,6 +4,7 @@
 #include "ui.h"
 #include "audio.h"
 #include "save.h"
+#include "combat.h"
 #include "config.h"
 #include <math.h>
 #include <stdio.h>
@@ -24,6 +25,10 @@ int main(void) {
     
     // Initialize save system
     InitializeSaveSystem();
+    
+    // Initialize combat system
+    CombatSystem combat = {0};
+    InitializeCombatSystem(&combat);
 
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
@@ -168,6 +173,10 @@ int main(void) {
         
         // Update placement animations
         UpdatePlacementAnims(&placementAnims, dt);
+        
+        // Update combat system
+        int total_resources = food + wood + stone + metal;
+        UpdateCombat(&combat, currentAge, total_resources, dt);
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
@@ -629,10 +638,79 @@ int main(void) {
                 statusTimer = 2.0f;
             }
         }
+        
+        // Handle save/load from SAVE menu
+        if (currentMenu == MENU_SAVE) {
+            // Save slots: Ctrl+1 through Ctrl+5
+            if (IsKeyDown(KEY_LEFT_CONTROL)) {
+                if (IsKeyPressed(KEY_ONE)) {
+                    SaveGameToSlot(0);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 1");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_TWO)) {
+                    SaveGameToSlot(1);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 2");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_THREE)) {
+                    SaveGameToSlot(2);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 3");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_FOUR)) {
+                    SaveGameToSlot(3);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 4");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_FIVE)) {
+                    SaveGameToSlot(4);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot 5");
+                    statusTimer = 2.0f;
+                }
+            }
+            // Load slots: Alt+1 through Alt+5
+            else if (IsKeyDown(KEY_LEFT_ALT)) {
+                if (IsKeyPressed(KEY_ONE)) {
+                    LoadGameFromSlot(0);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 1");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_TWO)) {
+                    LoadGameFromSlot(1);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 2");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_THREE)) {
+                    LoadGameFromSlot(2);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 3");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_FOUR)) {
+                    LoadGameFromSlot(3);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 4");
+                    statusTimer = 2.0f;
+                } else if (IsKeyPressed(KEY_FIVE)) {
+                    LoadGameFromSlot(4);
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot 5");
+                    statusTimer = 2.0f;
+                }
+            }
+        }
 
         // Quit: Ctrl+Q only (don't use WindowShouldClose() as it also detects ESC)
         if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Q)) {
             shouldQuit = true;
+        }
+        
+        // Quick Save: Ctrl+S (saves to slot 0 without opening menu)
+        if (!showAgeUpScreen && currentMenu == MENU_NONE && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S)) {
+            SaveGameToSlot(0);
+            snprintf(statusMessage, sizeof(statusMessage), "⚡ Quick saved to slot 1");
+            statusTimer = 1.5f;
         }
 
         // Audio controls
@@ -856,6 +934,18 @@ int main(void) {
                 }
             }
             
+            // Barracks militia training (Medieval Age or later, 1 militia per 5 ticks per barracks)
+            if (currentAge >= AGE_MEDIEVAL && barracksCount > 0) {
+                if (tickCount % 5 == 0) {
+                    for (int by = 0; by < MAP_H; by++) {
+                        for (int bx = 0; bx < MAP_W; bx++) {
+                            if (barracks[bx][by]) {
+                                SpawnMilitia(&combat, bx, by);
+                            }
+                        }
+                    }
+                }
+            }
             // Research progress: costs metal per 10 seconds
             if (advancedFarming == 1) {
                 farmingResearch += 10.0f;  // 10 points per tick = 100% in 10 seconds
@@ -1320,6 +1410,10 @@ int main(void) {
             DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_RESEARCH) {
             DrawResearchMenu(advancedFarming, metalworking, defense, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_SETTINGS) {
+            DrawMenuSettings(SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_SAVE) {
+            DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         }
         
         // Draw victory screen

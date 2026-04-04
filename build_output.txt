@@ -1,0 +1,9 @@
+Using triplet: x64-mingw-dynamic
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\main.c
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\sim.c
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\render.c
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\ui.c
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\audio.c
+Compiling: C:\Users\myagi\Desktop\Kingdom_builder\src\save.c
+Build succeeded: C:\Users\myagi\Desktop\Kingdom_builder\build\kingdom_builder.exe
+Run with: C:\Users\myagi\Desktop\Kingdom_builder\build\kingdom_builder.exe

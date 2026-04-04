@@ -1,0 +1,62 @@
+#ifndef COMBAT_H
+#define COMBAT_H
+
+#include <stdbool.h>
+#include "raylib.h"
+
+#define MAX_UNITS 200
+#define UNIT_ATTACK_RANGE 2.0f
+#define BARBARIAN_ATTACK_RANGE 1.0f
+
+// Unit types
+typedef enum {
+    UNIT_TYPE_MILITIA = 0,
+    UNIT_TYPE_BARBARIAN = 1
+} UnitType;
+
+// Unit state
+typedef struct {
+    int x, y;                   // Grid position
+    float sub_x, sub_y;         // Sub-tile position for smooth movement
+    float target_x, target_y;   // Movement target
+    int hp;                     // Current health (0 means dead)
+    int max_hp;                 // Maximum health
+    float move_timer;           // Movement progress (0-1)
+    int target_unit_idx;        // Index of target unit (-1 if none)
+    UnitType type;              // Militia or Barbarian
+    bool is_attacking;          // Currently in melee range
+    float attack_cooldown;      // Cooldown between attacks
+    bool alive;                 // False when hp <= 0
+} Unit;
+
+// Combat system state
+typedef struct {
+    Unit units[MAX_UNITS];      // All units (militia + barbarians)
+    int unit_count;             // Current number of active units
+    int barbarian_spawn_timer;  // Ticks until next barbarian spawns
+    int wave_count;             // Number of waves completed
+    float difficulty_multiplier; // Based on age and settlement wealth
+    int militia_count;          // Current militia alive
+    int barbarian_count;        // Current barbarians alive
+    bool combat_active;         // Whether combat is happening
+} CombatSystem;
+
+// Initialization
+void InitializeCombatSystem(CombatSystem *combat);
+
+// Unit management
+void SpawnMilitia(CombatSystem *combat, int grid_x, int grid_y);
+void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y);
+void KillUnit(CombatSystem *combat, int unit_idx);
+
+// Updates
+void UpdateCombat(CombatSystem *combat, int age, int total_resources, float dt);
+void UpdateUnitMovement(Unit *unit, float dt);
+void UpdateUnitCombat(CombatSystem *combat, int unit_idx);
+
+// Queries
+int FindNearestEnemyUnit(CombatSystem *combat, int unit_idx, float range);
+bool IsUnitInCombat(CombatSystem *combat, int unit_idx);
+float GetUnitDistance(float x1, float y1, float x2, float y2);
+
+#endif // COMBAT_H

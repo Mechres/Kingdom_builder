@@ -10,7 +10,8 @@ typedef enum {
     MENU_MAIN = 1,
     MENU_BUILD = 2,
     MENU_RESEARCH = 3,
-    MENU_SETTINGS = 4
+    MENU_SETTINGS = 4,
+    MENU_SAVE = 5
 } MenuState;
 
 // UI state structures
@@ -61,6 +62,7 @@ void DrawMainMenu(int screenW, int screenH);
 void DrawBuildMenu(Age currentAge, int screenW, int screenH);
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH);
 void DrawMenuSettings(int screenW, int screenH);
+void DrawSaveLoadMenu(int screenW, int screenH);
 MenuState HandleMenuInput(MenuState currentMenu);
 
 // Initialize UI system
