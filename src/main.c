@@ -2,6 +2,7 @@
 #include "sim.h"
 #include "render.h"
 #include "ui.h"
+#include "audio.h"
 #include "config.h"
 #include <math.h>
 #include <stdio.h>
@@ -15,6 +16,10 @@ int main(void) {
     SetConfigFlags(FLAG_VSYNC_HINT);  // Enable vsync
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Kingdom Builder - raylib starter");
     SetTargetFPS(60);
+
+    // Initialize audio system
+    InitializeAudioSystem();
+    InitializeAudioCache(&gAudioCache);
 
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
@@ -88,6 +93,14 @@ int main(void) {
 
     while (!shouldQuit) {
         float dt = GetFrameTime();
+
+        // Update music stream
+        if (IsAudioDeviceReady() && IsMusicStreamPlaying(gAudioCache.backgroundMusic)) {
+            UpdateMusicStream(gAudioCache.backgroundMusic);
+        }
+        if (IsAudioDeviceReady() && IsMusicStreamPlaying(gAudioCache.battleMusic)) {
+            UpdateMusicStream(gAudioCache.battleMusic);
+        }
 
         float panSpeed = 500.0f * dt / zoom;
         if (!showAgeUpScreen && (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))) camOffset.x += panSpeed;
@@ -616,6 +629,18 @@ int main(void) {
         // Quit: Ctrl+Q only (don't use WindowShouldClose() as it also detects ESC)
         if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Q)) {
             shouldQuit = true;
+        }
+
+        // Audio controls
+        if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_M)) {
+            ToggleMusic();
+            snprintf(statusMessage, sizeof(statusMessage), "Music %s", gAudioCache.musicEnabled ? "ON" : "OFF");
+            statusTimer = 1.5f;
+        }
+        if (!showAgeUpScreen && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_N)) {
+            ToggleSound();
+            snprintf(statusMessage, sizeof(statusMessage), "Sound Effects %s", gAudioCache.soundEnabled ? "ON" : "OFF");
+            statusTimer = 1.5f;
         }
 
         if (!showAgeUpScreen && IsKeyPressed(KEY_R)) {
@@ -1300,6 +1325,8 @@ int main(void) {
     }
 
     UnloadTextureCache(&textures);
+    UnloadAudioCache(&gAudioCache);
+    CloseAudioDevice();
     CloseWindow();
     return 0;
 }

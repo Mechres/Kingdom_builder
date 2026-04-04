@@ -176,17 +176,6 @@ void EmitParticles(ParticleSystem *ps, float x, float y, int count, Color color,
     }
 }
 
-void PlayBuildSound(void) {
-    // Placeholder for build sound - future: load from WAV file
-}
-
-void PlayRemoveSound(void) {
-    // Placeholder for remove sound - future: load from WAV file
-}
-
-void PlayAgeUpSound(void) {
-    // Placeholder for age-up fanfare sound - future: load from WAV file
-}
 
 void InitializeDragPlacement(DragPlacementState *state) {
     state->startX = -1;

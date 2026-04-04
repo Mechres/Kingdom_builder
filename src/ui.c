@@ -45,85 +45,174 @@ void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
 }
 
 void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth) {
-    const char *ageName = (age == AGE_STONE) ? "Stone" : (age == AGE_BRONZE) ? "Bronze" : "Iron";
+    const char *ageName = (age == AGE_STONE) ? "STONE AGE" : (age == AGE_BRONZE) ? "BRONZE AGE" : (age == AGE_IRON) ? "IRON AGE" : "MEDIEVAL";
     const char *seasonName = (season == SEASON_SPRING) ? "Spring" : (season == SEASON_SUMMER) ? "Summer" : (season == SEASON_FALL) ? "Fall" : "Winter";
     Color seasonColor = (season == SEASON_WINTER) ? (Color){100, 150, 200, 255} : (Color){82, 66, 51, 255};
     
-    DrawRectangle(16, 16, 680, 232, (Color){255, 251, 242, 220});
-    DrawRectangleLines(16, 16, 680, 232, (Color){125, 98, 72, 255});
+    // Modern gradient background panel
+    DrawRectangle(16, 16, 680, 108, (Color){40, 35, 30, 240});
+    DrawRectangle(16, 16, 680, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(16, 16, 680, 108, (Color){150, 120, 80, 200});
     
-    DrawText("Kingdom Builder - Starter", 28, 28, 22, (Color){67, 49, 35, 255});
-    DrawText("1 Hut | 2 Gatherer Hut | 3 Campfire | 4 Road | 5 Mine | 6 Workshop | LMB place | RMB remove | R reset", 28, 58, 16, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Food: %d/%d   Wood: %d/%d   Stone: %d/%d   Metal: %d/%d", food, storageCap, wood, storageCap, stone, storageCap, metal, 50), 28, 88, 16, (Color){82, 66, 51, 255});
+    // Title with better spacing
+    DrawText("KINGDOM BUILDER", 28, 26, 20, (Color){255, 200, 100, 255});
     
-    DrawText("Stability:", 258, 116, 14, (Color){82, 66, 51, 255});
-    float stabilityPercent = (stability / 100.0f) * 200.0f;
-    Color stabilityColor = (stability >= 66.0f) ? GREEN : (stability >= 33.0f) ? YELLOW : RED;
-    DrawRectangle(368, 118, 200, 12, (Color){200, 200, 200, 255});
-    DrawRectangle(368, 118, (int)stabilityPercent, 12, stabilityColor);
-    DrawText(TextFormat("%.0f%%", stability), 575, 116, 14, (Color){82, 66, 51, 255});
+    // Age and Season on same line, right-aligned
+    int ageLen = TextLength(TextFormat("Age: %s | Season: %s", ageName, seasonName));
+    DrawText(TextFormat("Age: %s | Season: %s", ageName, seasonName), 680 - ageLen - 20, 30, 12, seasonColor);
     
-    DrawText(TextFormat("Age: %s | Season: %s", ageName, seasonName), 392, 116, 14, seasonColor);
-    DrawText("Press 'S' for settings | 'E'/'Q' to zoom | 'H' for help", 28, 180, 12, (Color){125, 98, 72, 255});
+    // Resource display with better organization
+    int resY = 56;
+    int resSpacing = 150;
+    int resX = 28;
+    
+    // Food (Green icon indicator)
+    DrawCircle(resX + 8, resY + 2, 4, (Color){100, 200, 100, 255});
+    DrawText(TextFormat("Food: %d/%d", food, storageCap), resX + 16, resY - 2, 14, 
+        food < storageCap * 0.3f ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
+    
+    // Wood (Brown icon indicator)
+    DrawCircle(resX + resSpacing + 8, resY + 2, 4, (Color){180, 140, 80, 255});
+    DrawText(TextFormat("Wood: %d/%d", wood, storageCap), resX + resSpacing + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    
+    // Stone (Gray icon indicator)
+    DrawCircle(resX + resSpacing * 2 + 8, resY + 2, 4, (Color){140, 140, 140, 255});
+    DrawText(TextFormat("Stone: %d/%d", stone, storageCap), resX + resSpacing * 2 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    
+    // Metal (Yellow icon indicator)
+    DrawCircle(resX + resSpacing * 3 + 8, resY + 2, 4, (Color){255, 220, 100, 255});
+    DrawText(TextFormat("Metal: %d/50", metal), resX + resSpacing * 3 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    
+    // Stability bar (improved visual)
+    int stabilityX = resX;
+    int stabilityY = resY + 24;
+    DrawText("Stability:", stabilityX, stabilityY - 2, 12, (Color){180, 180, 180, 255});
+    
+    float stabilityPercent = (stability / 100.0f) * 250.0f;
+    Color stabilityColor = (stability >= 66.0f) ? (Color){100, 200, 100, 255} : 
+                          (stability >= 33.0f) ? (Color){255, 200, 80, 255} : 
+                          (Color){255, 80, 80, 255};
+    
+    DrawRectangle(stabilityX + 90, stabilityY + 2, 250, 14, (Color){60, 55, 50, 200});
+    DrawRectangle(stabilityX + 90, stabilityY + 2, (int)stabilityPercent, 14, stabilityColor);
+    DrawRectangleLines(stabilityX + 90, stabilityY + 2, 250, 14, (Color){150, 120, 80, 150});
+    DrawText(TextFormat("%.0f%%", stability), stabilityX + 350, stabilityY, 12, (Color){180, 180, 180, 255});
 }
 
 void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalworking, float metalResearch, int defense, float defenseResearch, Age age, int screenWidth, int screenHeight) {
-    AnchorRect panel = GetAnchoredRect(ANCHOR_BOTTOM_RIGHT, -16, -16, 280, 120, screenWidth, screenHeight);
+    AnchorRect panel = GetAnchoredRect(ANCHOR_BOTTOM_RIGHT, -16, -16, 300, 130, screenWidth, screenHeight);
     int panelX = (int)panel.x;
     int panelY = (int)panel.y;
     
-    DrawRectangle(panelX, panelY, 280, 120, (Color){255, 251, 242, 220});
-    DrawRectangleLines(panelX, panelY, 280, 120, (Color){125, 98, 72, 255});
+    // Modern dark panel
+    DrawRectangle(panelX, panelY, 300, 130, (Color){40, 35, 30, 240});
+    DrawRectangle(panelX, panelY, 300, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, 300, 130, (Color){150, 120, 80, 200});
     
-    DrawText("Research (P/M/D)", panelX + 12, panelY + 8, 14, (Color){67, 49, 35, 255});
+    DrawText("RESEARCH (P/M/D)", panelX + 12, panelY + 8, 13, (Color){255, 200, 100, 255});
+    
+    int y = panelY + 28;
+    int spacing = 17;
     
     // Advanced Farming (requires Bronze+)
     if (age >= AGE_BRONZE) {
-        Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? YELLOW : (Color){150, 150, 150, 255};
-        const char *farmStatus = (advancedFarming == 2) ? "DONE" : (advancedFarming == 1) ? TextFormat("%.0f%%", farmingResearch) : "Locked";
-        DrawText(TextFormat("Farming: %s", farmStatus), panelX + 12, panelY + 28, 12, farmColor);
+        Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
+        const char *farmStatus = (advancedFarming == 2) ? "✓" : (advancedFarming == 1) ? TextFormat("%.0f%%", farmingResearch) : "-";
+        DrawCircle(panelX + 16, y + 5, 3, farmColor);
+        DrawText(TextFormat("Farming: %s", farmStatus), panelX + 26, y, 11, farmColor);
+    } else {
+        DrawCircle(panelX + 16, y + 5, 3, (Color){100, 100, 100, 150});
+        DrawText("Farming: Locked", panelX + 26, y, 11, (Color){100, 100, 100, 150});
     }
+    
+    y += spacing;
     
     // Metalworking (requires Bronze+)
     if (age >= AGE_BRONZE) {
-        Color metalColor = (metalworking == 2) ? (Color){100, 200, 100, 255} : (metalworking == 1) ? YELLOW : (Color){150, 150, 150, 255};
-        const char *metalStatus = (metalworking == 2) ? "DONE" : (metalworking == 1) ? TextFormat("%.0f%%", metalResearch) : "Locked";
-        DrawText(TextFormat("Metalworking: %s", metalStatus), panelX + 12, panelY + 45, 12, metalColor);
+        Color metalColor = (metalworking == 2) ? (Color){100, 200, 100, 255} : (metalworking == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
+        const char *metalStatus = (metalworking == 2) ? "✓" : (metalworking == 1) ? TextFormat("%.0f%%", metalResearch) : "-";
+        DrawCircle(panelX + 16, y + 5, 3, metalColor);
+        DrawText(TextFormat("Metal: %s", metalStatus), panelX + 26, y, 11, metalColor);
+    } else {
+        DrawCircle(panelX + 16, y + 5, 3, (Color){100, 100, 100, 150});
+        DrawText("Metal: Locked", panelX + 26, y, 11, (Color){100, 100, 100, 150});
     }
+    
+    y += spacing;
     
     // Defense (requires Medieval+)
     if (age >= AGE_MEDIEVAL) {
-        Color defenseColor = (defense == 2) ? (Color){100, 200, 100, 255} : (defense == 1) ? YELLOW : (Color){150, 150, 150, 255};
-        const char *defenseStatus = (defense == 2) ? "DONE" : (defense == 1) ? TextFormat("%.0f%%", defenseResearch) : "Locked";
-        DrawText(TextFormat("Defense: %s", defenseStatus), panelX + 12, panelY + 62, 12, defenseColor);
+        Color defenseColor = (defense == 2) ? (Color){100, 200, 100, 255} : (defense == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
+        const char *defenseStatus = (defense == 2) ? "✓" : (defense == 1) ? TextFormat("%.0f%%", defenseResearch) : "-";
+        DrawCircle(panelX + 16, y + 5, 3, defenseColor);
+        DrawText(TextFormat("Defense: %s", defenseStatus), panelX + 26, y, 11, defenseColor);
+    } else {
+        DrawCircle(panelX + 16, y + 5, 3, (Color){100, 100, 100, 150});
+        DrawText("Defense: Locked", panelX + 26, y, 11, (Color){100, 100, 100, 150});
     }
-    
-    DrawText("Press R to reset/new game", panelX + 12, panelY + 102, 10, (Color){125, 98, 72, 200});
 }
 
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight) {
     const char* modeNames[] = {"Hut", "Gatherer", "Campfire", "Road", "Mine", "Workshop", "Tavern", "Smelter"};
     const char* modeName = (mode >= 0 && mode < 8) ? modeNames[mode] : "Unknown";
     
-    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 16, 244, 232, screenWidth, screenHeight);
+    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 260, screenWidth, screenHeight);
     int statsPanelX = (int)statsPanelAnchor.x;
     int statsPanelY = (int)statsPanelAnchor.y;
     int statsPanelW = (int)statsPanelAnchor.width;
     int statsPanelH = (int)statsPanelAnchor.height;
     
-    DrawRectangle(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){255, 251, 242, 220});
-    DrawRectangleLines(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){125, 98, 72, 255});
+    // Modern dark panel with accent
+    DrawRectangle(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){40, 35, 30, 240});
+    DrawRectangle(statsPanelX, statsPanelY, statsPanelW, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(statsPanelX, statsPanelY, statsPanelW, statsPanelH, (Color){150, 120, 80, 200});
     
-    DrawText("Settlement", statsPanelX + 12, statsPanelY + 12, 18, (Color){67, 49, 35, 255});
-    DrawText(TextFormat("Huts: %d", stats.huts), statsPanelX + 12, statsPanelY + 42, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Gatherers: %d", stats.gatherers), statsPanelX + 12, statsPanelY + 62, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Campfires: %d", stats.campfires), statsPanelX + 12, statsPanelY + 82, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Roads: %d", stats.roads), statsPanelX + 12, statsPanelY + 102, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Mines: %d", stats.mines), statsPanelX + 12, statsPanelY + 122, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Workshops: %d", stats.workshops), statsPanelX + 12, statsPanelY + 142, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Working: %d", stats.workingGatherers), statsPanelX + 12, statsPanelY + 162, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Pop: %d/%d", stats.villagerCount, stats.population), statsPanelX + 12, statsPanelY + 182, 14, (Color){82, 66, 51, 255});
-    DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, statsPanelY + 202, 12, (Color){82, 66, 51, 255});
+    // Title
+    DrawText("SETTLEMENT", statsPanelX + 12, statsPanelY + 10, 13, (Color){255, 200, 100, 255});
+    
+    // Building stats with icons (small circles)
+    int y = statsPanelY + 32;
+    int spacing = 16;
+    
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){210, 180, 140, 200});
+    DrawText(TextFormat("Huts: %d", stats.huts), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){180, 140, 80, 200});
+    DrawText(TextFormat("Gatherers: %d", stats.gatherers), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){255, 150, 80, 200});
+    DrawText(TextFormat("Fires: %d", stats.campfires), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){160, 160, 160, 200});
+    DrawText(TextFormat("Roads: %d", stats.roads), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){100, 100, 100, 200});
+    DrawText(TextFormat("Mines: %d", stats.mines), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){200, 120, 80, 200});
+    DrawText(TextFormat("Shops: %d", stats.workshops), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    // Separator line
+    y += 18;
+    DrawLine(statsPanelX + 12, y, statsPanelX + statsPanelW - 12, y, (Color){100, 90, 80, 150});
+    
+    // Population stats
+    y += 12;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){150, 200, 100, 200});
+    DrawText(TextFormat("Active: %d/%d", stats.villagerCount, stats.population), statsPanelX + 26, y, 11, 
+        stats.villagerCount < stats.population ? (Color){255, 200, 100, 255} : (Color){150, 200, 100, 255});
+    
+    y += spacing;
+    DrawCircle(statsPanelX + 16, y + 5, 3, (Color){200, 180, 100, 200});
+    DrawText(TextFormat("Working: %d", stats.workingGatherers), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+    
+    y += spacing;
+    DrawText(TextFormat("Mode: %s", modeName), statsPanelX + 12, y + 4, 10, (Color){200, 150, 80, 255});
 }
 
 void DrawBuildMenuBar(void) {
@@ -232,67 +321,86 @@ void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int scre
 // Menu system functions
 void DrawMainMenu(int screenW, int screenH) {
     // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
-    // Menu panel
-    int panelW = 350;
-    int panelH = 280;
+    // Menu panel - larger for better visual impact
+    int panelW = 420;
+    int panelH = 340;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
     
-    // Title
-    DrawText("MAIN MENU", panelX + 30, panelY + 20, 28, (Color){67, 49, 35, 255});
+    // Title with better styling
+    DrawText("⚔ KINGDOM BUILDER ⚔", panelX + 20, panelY + 15, 22, (Color){255, 200, 100, 255});
     
-    // Menu options
-    int optionY = panelY + 80;
-    int optionSpacing = 50;
+    // Menu options with better organization
+    int optionY = panelY + 70;
+    int optionSpacing = 60;
     
-    // B - Build
-    Color buildColor = IsKeyDown(KEY_B) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
-    DrawText("B - BUILD", panelX + 30, optionY, 20, buildColor);
-    DrawText("Select and place buildings", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    // B - BUILD
+    Color buildColor = IsKeyDown(KEY_B) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_B) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, buildColor);
+    DrawText("B", panelX + 39, optionY + 2, 14, buildColor);
     
-    // R - Research
+    DrawText("BUILD", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Select and place buildings", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    
+    // R - RESEARCH
     optionY += optionSpacing;
-    Color researchColor = IsKeyDown(KEY_R) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
-    DrawText("R - RESEARCH", panelX + 30, optionY, 20, researchColor);
-    DrawText("Develop new technologies", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    Color researchColor = IsKeyDown(KEY_RIGHT_BRACKET) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_RIGHT_BRACKET) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, researchColor);
+    DrawText("R", panelX + 39, optionY + 2, 14, researchColor);
     
-    // S - Settings
+    DrawText("RESEARCH", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Develop new technologies", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    
+    // S - SETTINGS
     optionY += optionSpacing;
-    Color settingsColor = IsKeyDown(KEY_S) ? (Color){181, 118, 72, 255} : (Color){100, 100, 100, 255};
-    DrawText("S - SETTINGS", panelX + 30, optionY, 20, settingsColor);
-    DrawText("Game options and toggles", panelX + 50, optionY + 25, 14, (Color){82, 66, 51, 255});
+    Color settingsColor = IsKeyDown(KEY_S) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 255};
+    DrawRectangle(panelX + 30, optionY - 2, 30, 24, IsKeyDown(KEY_S) ? (Color){100, 80, 60, 200} : (Color){60, 55, 50, 150});
+    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, settingsColor);
+    DrawText("S", panelX + 39, optionY + 2, 14, settingsColor);
     
-    // Instructions
-    DrawText("ESC - Close Menu", panelX + 30, panelY + panelH - 40, 12, (Color){125, 98, 72, 255});
+    DrawText("SETTINGS", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawText("Game options and toggles", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    
+    // Instructions at bottom with separator
+    DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
+    DrawText("ESC - Close menu and resume", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
     // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
-    // Menu panel (even taller for 10 buildings)
-    int panelW = 400;
-    int panelH = 550;
+    // Menu panel - two columns for better layout
+    int panelW = 520;
+    int panelH = 450;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
     
     // Title
-    DrawText("BUILDINGS", panelX + 30, panelY + 15, 24, (Color){67, 49, 35, 255});
+    DrawText("BUILD MENU", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
     
-    int itemY = panelY + 55;
-    int itemSpacing = 45;
-    int itemX = panelX + 30;
+    int col1X = panelX + 30;
+    int col2X = panelX + 280;
+    int itemY = panelY + 50;
+    int itemSpacing = 34;
     
-    // Building list with costs
+    // Building list with costs - arranged in 2 columns
     struct { int key; const char* name; const char* cost; int reqAge; } buildings[] = {
+        {KEY_ZERO, "Monument", "50W, 50S, 10M", AGE_IRON},
         {KEY_ONE, "Hut", "4W, 2S", AGE_STONE},
         {KEY_TWO, "Gatherer", "3W, 1S", AGE_STONE},
         {KEY_THREE, "Campfire", "5W", AGE_STONE},
@@ -301,48 +409,58 @@ void DrawBuildMenu(Age currentAge, int screenW, int screenH) {
         {KEY_SIX, "Workshop", "5W, 3S, 4M", AGE_BRONZE},
         {KEY_SEVEN, "Tavern", "6W, 2S, 2M", AGE_BRONZE},
         {KEY_EIGHT, "Smelter", "8W, 5S", AGE_BRONZE},
-        {KEY_NINE, "Barracks", "8W, 4S, 2M", AGE_MEDIEVAL},
-        {KEY_ZERO, "Monument", "50W, 50S, 10M", AGE_IRON}
+        {KEY_NINE, "Barracks", "8W, 4S, 2M", AGE_MEDIEVAL}
     };
     
     for (int i = 0; i < 10; i++) {
         // Check if building is available
         bool available = (currentAge >= buildings[i].reqAge);
-        Color textColor = available ? (Color){82, 66, 51, 255} : (Color){150, 150, 150, 255};
-        Color keyColor = IsKeyDown(buildings[i].key) ? (Color){181, 118, 72, 255} : textColor;
+        Color textColor = available ? (Color){200, 200, 200, 255} : (Color){100, 100, 100, 150};
+        Color keyColor = IsKeyDown(buildings[i].key) ? (Color){255, 200, 80, 255} : textColor;
+        Color costColor = available ? (Color){150, 180, 150, 255} : (Color){100, 100, 100, 150};
         
-        // Draw key and name
-        const char *keyStr = i == 9 ? "0" : TextFormat("%d", i + 1);
-        DrawText(keyStr, itemX, itemY, 16, keyColor);
-        DrawText(TextFormat("- %s", buildings[i].name), itemX + 30, itemY, 16, textColor);
+        int currentX = (i < 5) ? col1X : col2X;
+        int currentY = itemY + ((i % 5) * itemSpacing);
         
-        // Draw cost
-        DrawText(buildings[i].cost, itemX + 200, itemY, 13, (Color){100, 100, 100, 255});
+        // Draw key in a small box
+        DrawRectangle(currentX, currentY - 2, 24, 20, available ? (Color){100, 80, 60, 200} : (Color){50, 50, 50, 150});
+        DrawRectangleLines(currentX, currentY - 2, 24, 20, keyColor);
         
-        itemY += itemSpacing;
+        const char *keyStr = i == 0 ? "0" : TextFormat("%d", i);
+        DrawText(keyStr, currentX + 7, currentY + 2, 14, keyColor);
+        
+        // Draw name
+        DrawText(TextFormat("%s", buildings[i].name), currentX + 30, currentY, 14, textColor);
+        
+        // Draw cost (smaller and muted)
+        DrawText(buildings[i].cost, currentX + 30, currentY + 16, 10, costColor);
     }
     
-    // Instructions
-    DrawText("ESC - Back to Menu | LMB place | RMB remove", panelX + 20, panelY + panelH - 30, 11, (Color){125, 98, 72, 255});
+    // Instructions at bottom with better formatting
+    DrawLine(panelX + 20, panelY + panelH - 50, panelX + panelW - 20, panelY + panelH - 50, (Color){100, 90, 80, 150});
+    DrawText("LMB place | RMB remove | ESC back", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age currentAge, int screenW, int screenH) {
     // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
     // Menu panel
-    int panelW = 400;
-    int panelH = 280;
+    int panelW = 450;
+    int panelH = 320;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
     
     // Title
-    DrawText("RESEARCH", panelX + 30, panelY + 15, 24, (Color){67, 49, 35, 255});
+    DrawText("RESEARCH", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
+    DrawText("Press key to start research (takes ~10 seconds)", panelX + 30, panelY + 45, 12, (Color){180, 180, 180, 200});
     
-    int itemY = panelY + 60;
+    int itemY = panelY + 75;
     int itemSpacing = 60;
     
     // Research items
@@ -354,66 +472,89 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, Age cu
     
     for (int i = 0; i < 3; i++) {
         bool available = (currentAge >= research[i].reqAge);
-        Color keyColor = IsKeyDown(research[i].key) ? (Color){181, 118, 72, 255} : (Color){82, 66, 51, 255};
+        Color keyColor = IsKeyDown(research[i].key) ? (Color){255, 200, 80, 255} : (Color){200, 200, 200, 200};
         
-        // Key and name
-        DrawText(TextFormat("%d - %s", i + 1, research[i].name), 30 + panelX, itemY, 16, keyColor);
+        // Key in box
+        DrawRectangle(panelX + 30, itemY - 2, 28, 22, available ? (Color){100, 80, 60, 200} : (Color){50, 50, 50, 150});
+        DrawRectangleLines(panelX + 30, itemY - 2, 28, 22, keyColor);
+        DrawText(TextFormat("%d", i + 1), panelX + 39, itemY + 2, 14, keyColor);
         
-        // Status
+        // Name and status
+        Color nameColor = available ? (Color){200, 200, 200, 255} : (Color){100, 100, 100, 150};
+        DrawText(research[i].name, panelX + 70, itemY, 15, nameColor);
+        
+        // Status indicator
         Color statusColor;
         const char* statusText;
         
         if (!available) {
-            statusColor = (Color){150, 150, 150, 255};
+            statusColor = (Color){100, 100, 100, 150};
             statusText = "Locked";
         } else if (*research[i].status == 0) {
-            statusColor = (Color){150, 150, 150, 255};
-            statusText = "Available";
+            statusColor = (Color){150, 150, 150, 200};
+            statusText = "Ready";
         } else if (*research[i].status == 1) {
-            statusColor = YELLOW;
+            statusColor = (Color){255, 200, 80, 255};
             statusText = "In Progress";
         } else {
             statusColor = (Color){100, 200, 100, 255};
-            statusText = "Complete";
+            statusText = "✓ Complete";
         }
         
-        DrawText(statusText, 250 + panelX, itemY, 14, statusColor);
+        DrawText(statusText, panelX + 280, itemY, 13, statusColor);
         
         itemY += itemSpacing;
     }
     
-    // Instructions
-    DrawText("Press number to activate research", panelX + 30, panelY + panelH - 35, 12, (Color){125, 98, 72, 255});
-    DrawText("ESC - Back to Menu", panelX + 30, panelY + panelH - 20, 12, (Color){125, 98, 72, 255});
+    // Instructions at bottom
+    DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
+    DrawText("Press R for settings | ESC back to menu", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawMenuSettings(int screenW, int screenH) {
     // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 150});
+    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
     
     // Menu panel
-    int panelW = 350;
-    int panelH = 300;
+    int panelW = 400;
+    int panelH = 350;
     int panelX = (screenW - panelW) / 2;
     int panelY = (screenH - panelH) / 2;
     
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){255, 251, 242, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){125, 98, 72, 255});
+    // Modern panel design
+    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
+    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
     
     // Title
-    DrawText("SETTINGS", panelX + 30, panelY + 20, 24, (Color){67, 49, 35, 255});
+    DrawText("SETTINGS", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
     
-    int itemY = panelY + 70;
+    int itemY = panelY + 65;
     int itemSpacing = 50;
     
-    // Settings options (for future)
-    DrawText("Coming Soon", panelX + 30, itemY, 16, (Color){100, 100, 100, 255});
-    DrawText("- Graphics", panelX + 40, itemY + 28, 14, (Color){125, 98, 72, 255});
-    DrawText("- Audio", panelX + 40, itemY + 50, 14, (Color){125, 98, 72, 255});
-    DrawText("- Difficulty", panelX + 40, itemY + 72, 14, (Color){125, 98, 72, 255});
+    // Settings options with icons
+    DrawCircle(panelX + 20, itemY + 10, 3, (Color){200, 150, 80, 200});
+    DrawText("Graphics", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
     
-    // Instructions
-    DrawText("ESC - Back to Menu", panelX + 30, panelY + panelH - 30, 12, (Color){125, 98, 72, 255});
+    itemY += itemSpacing;
+    DrawCircle(panelX + 20, itemY + 10, 3, (Color){150, 180, 220, 200});
+    DrawText("Audio", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
+    
+    itemY += itemSpacing;
+    DrawCircle(panelX + 20, itemY + 10, 3, (Color){200, 100, 100, 200});
+    DrawText("Difficulty", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
+    
+    itemY += itemSpacing;
+    DrawCircle(panelX + 20, itemY + 10, 3, (Color){150, 200, 150, 200});
+    DrawText("Help", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
+    DrawText("Press H in-game", panelX + 160, itemY, 13, (Color){150, 200, 150, 200});
+    
+    // Instructions at bottom
+    DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
+    DrawText("More settings coming soon!", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 MenuState HandleMenuInput(MenuState currentMenu) {

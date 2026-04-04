@@ -150,9 +150,4 @@ void UpdateParticles(ParticleSystem *ps, float dt);
 void DrawParticles(ParticleSystem *ps, float zoom, Vec2 camOffset);
 void EmitParticles(ParticleSystem *ps, float x, float y, int count, Color color, float speed);
 
-// Audio placeholders
-void PlayBuildSound(void);
-void PlayRemoveSound(void);
-void PlayAgeUpSound(void);
-
 #endif // RENDER_H

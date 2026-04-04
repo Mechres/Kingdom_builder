@@ -13,6 +13,7 @@ $mainFile = Join-Path $projectRoot "src\main.c"
 $simFile = Join-Path $projectRoot "src\sim.c"
 $renderFile = Join-Path $projectRoot "src\render.c"
 $uiFile = Join-Path $projectRoot "src\ui.c"
+$audioFile = Join-Path $projectRoot "src\audio.c"
 $buildDir = Join-Path $projectRoot "build"
 $outFile = Join-Path $buildDir "kingdom_builder.exe"
 $vcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
@@ -31,6 +32,10 @@ if (-not (Test-Path $renderFile)) {
 
 if (-not (Test-Path $uiFile)) {
     Write-Error "Source file not found: $uiFile"
+}
+
+if (-not (Test-Path $audioFile)) {
+    Write-Error "Source file not found: $audioFile"
 }
 
 if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
@@ -117,12 +122,14 @@ Write-Host "Compiling: $mainFile"
 Write-Host "Compiling: $simFile"
 Write-Host "Compiling: $renderFile"
 Write-Host "Compiling: $uiFile"
+Write-Host "Compiling: $audioFile"
 
 $gccArgs = @(
     $mainFile,
     $simFile,
     $renderFile,
     $uiFile,
+    $audioFile,
     "-o", $outFile,
     "-I$($selection.IncludeDir)",
     "-L$($selection.LibDir)",
