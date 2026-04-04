@@ -3,6 +3,7 @@
 #include "render.h"
 #include "ui.h"
 #include "audio.h"
+#include "save.h"
 #include "config.h"
 #include <math.h>
 #include <stdio.h>
@@ -20,6 +21,9 @@ int main(void) {
     // Initialize audio system
     InitializeAudioSystem();
     InitializeAudioCache(&gAudioCache);
+    
+    // Initialize save system
+    InitializeSaveSystem();
 
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
