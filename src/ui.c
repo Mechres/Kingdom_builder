@@ -15,12 +15,21 @@ BuildMenuButtons InitializeBuildMenuButtons(void) {
 }
 
 void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
-    Color hutFill = (currentMode == BUILD_HUT) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-    Color gathererFill = (currentMode == BUILD_GATHERER) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-    Color campfireFill = (currentMode == BUILD_CAMPFIRE) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-    Color roadFill = (currentMode == BUILD_ROAD) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-    Color mineFill = (currentMode == BUILD_MINE) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
-    Color workshopFill = (currentMode == BUILD_WORKSHOP) ? (Color){181, 118, 72, 255} : (Color){220, 206, 184, 255};
+    // Modern dark theme buttons
+    Color hutFill = (currentMode == BUILD_HUT) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color gathererFill = (currentMode == BUILD_GATHERER) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color campfireFill = (currentMode == BUILD_CAMPFIRE) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color roadFill = (currentMode == BUILD_ROAD) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color mineFill = (currentMode == BUILD_MINE) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color workshopFill = (currentMode == BUILD_WORKSHOP) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    
+    // Gold borders for active, muted for inactive
+    Color hutBorder = (currentMode == BUILD_HUT) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color gathererBorder = (currentMode == BUILD_GATHERER) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color campfireBorder = (currentMode == BUILD_CAMPFIRE) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color roadBorder = (currentMode == BUILD_ROAD) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color mineBorder = (currentMode == BUILD_MINE) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color workshopBorder = (currentMode == BUILD_WORKSHOP) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
     
     DrawRectangleRounded(buttons.hut, 0.2f, 6, hutFill);
     DrawRectangleRounded(buttons.gatherer, 0.2f, 6, gathererFill);
@@ -29,19 +38,23 @@ void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
     DrawRectangleRounded(buttons.mine, 0.2f, 6, mineFill);
     DrawRectangleRounded(buttons.workshop, 0.2f, 6, workshopFill);
     
-    DrawRectangleRoundedLines(buttons.hut, 0.2f, 6, (Color){96, 61, 33, 255});
-    DrawRectangleRoundedLines(buttons.gatherer, 0.2f, 6, (Color){96, 61, 33, 255});
-    DrawRectangleRoundedLines(buttons.campfire, 0.2f, 6, (Color){96, 61, 33, 255});
-    DrawRectangleRoundedLines(buttons.road, 0.2f, 6, (Color){96, 61, 33, 255});
-    DrawRectangleRoundedLines(buttons.mine, 0.2f, 6, (Color){96, 61, 33, 255});
-    DrawRectangleRoundedLines(buttons.workshop, 0.2f, 6, (Color){96, 61, 33, 255});
+    DrawRectangleRoundedLines(buttons.hut, 0.2f, 6, hutBorder);
+    DrawRectangleRoundedLines(buttons.gatherer, 0.2f, 6, gathererBorder);
+    DrawRectangleRoundedLines(buttons.campfire, 0.2f, 6, campfireBorder);
+    DrawRectangleRoundedLines(buttons.road, 0.2f, 6, roadBorder);
+    DrawRectangleRoundedLines(buttons.mine, 0.2f, 6, mineBorder);
+    DrawRectangleRoundedLines(buttons.workshop, 0.2f, 6, workshopBorder);
     
-    DrawText("1 Hut", 52, 155, 18, WHITE);
-    DrawText("2 Gather", 148, 155, 18, WHITE);
-    DrawText("3 Fire", 280, 155, 18, WHITE);
-    DrawText("4 Road", 391, 155, 18, WHITE);
-    DrawText("5 Mine", 483, 155, 18, WHITE);
-    DrawText("6 Work", 582, 155, 18, WHITE);
+    // Text color: bright when selected, muted when not
+    Color textColor = (Color){200, 200, 200, 255};
+    Color textMuted = (Color){140, 140, 140, 200};
+    
+    DrawText("1 Hut", 52, 155, 16, (currentMode == BUILD_HUT) ? WHITE : textMuted);
+    DrawText("2 Gather", 148, 155, 16, (currentMode == BUILD_GATHERER) ? WHITE : textMuted);
+    DrawText("3 Fire", 280, 155, 16, (currentMode == BUILD_CAMPFIRE) ? WHITE : textMuted);
+    DrawText("4 Road", 391, 155, 16, (currentMode == BUILD_ROAD) ? WHITE : textMuted);
+    DrawText("5 Mine", 483, 155, 16, (currentMode == BUILD_MINE) ? WHITE : textMuted);
+    DrawText("6 Work", 582, 155, 16, (currentMode == BUILD_WORKSHOP) ? WHITE : textMuted);
 }
 
 void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth) {
@@ -223,17 +236,19 @@ void DrawBuildMenuBar(void) {
 void DrawMenuTooltip(const char* title, const char* body) {
     if (title == NULL || body == NULL) return;
     
-    DrawRectangle(560, 56, 430, 58, (Color){255, 251, 242, 230});
-    DrawRectangleLines(560, 56, 430, 58, (Color){125, 98, 72, 255});
-    DrawText(title, 572, 64, 18, (Color){67, 49, 35, 255});
-    DrawText(body, 572, 86, 14, (Color){82, 66, 51, 255});
+    // Modern dark tooltip
+    DrawRectangle(560, 56, 430, 58, (Color){40, 35, 30, 245});
+    DrawRectangle(560, 56, 430, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(560, 56, 430, 58, (Color){150, 120, 80, 200});
+    DrawText(title, 572, 64, 16, (Color){255, 200, 100, 255});
+    DrawText(body, 572, 86, 13, (Color){180, 180, 180, 255});
 }
 
 void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH) {
     if (tip == NULL || tip[0] == '\0') return;
     
-    int tipW = 270;
-    int tipH = 34;
+    int tipW = 280;
+    int tipH = 38;
     int tipX = (int)mousePos.x + 16;
     int tipY = (int)mousePos.y + 14;
     
@@ -244,26 +259,32 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
         tipY = screenH - tipH - 10;
     }
     
-    DrawRectangle(tipX, tipY, tipW, tipH, (Color){255, 251, 242, 230});
-    DrawRectangleLines(tipX, tipY, tipW, tipH, (Color){125, 98, 72, 255});
-    DrawText(tip, tipX + 10, tipY + 9, 14, (Color){82, 66, 51, 255});
+    // Modern dark tooltip
+    DrawRectangle(tipX, tipY, tipW, tipH, (Color){40, 35, 30, 245});
+    DrawRectangle(tipX, tipY, tipW, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(tipX, tipY, tipW, tipH, (Color){150, 120, 80, 200});
+    DrawText(tip, tipX + 12, tipY + 10, 13, (Color){200, 200, 200, 255});
 }
 
 void DrawStatusMessage(const char* msg) {
     if (msg == NULL || msg[0] == '\0') return;
-    DrawText(msg, 560, 28, 20, (Color){67, 49, 35, 255});
+    DrawText(msg, 560, 28, 18, (Color){255, 200, 100, 255});
 }
 
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth) {
     if (isStarving && noFood) {
-        DrawRectangle(16, screenHeight - 72, screenWidth - 32, 56, (Color){200, 50, 50, 220});
-        DrawRectangleLines(16, screenHeight - 72, screenWidth - 32, 56, (Color){140, 30, 30, 255});
-        DrawText("WARNING: NO FOOD!", 32, screenHeight - 56, 24, WHITE);
-        DrawText("Your villagers are starving! Build gatherer huts to produce food.", 32, screenHeight - 28, 16, (Color){255, 240, 240, 255});
+        // Critical alert styling
+        DrawRectangle(16, screenHeight - 72, screenWidth - 32, 56, (Color){139, 40, 40, 240});
+        DrawRectangle(16, screenHeight - 72, screenWidth - 32, 3, (Color){255, 100, 100, 255});
+        DrawRectangleLines(16, screenHeight - 72, screenWidth - 32, 56, (Color){200, 80, 80, 200});
+        DrawText("⚠ WARNING: NO FOOD!", 32, screenHeight - 56, 22, (Color){255, 150, 150, 255});
+        DrawText("Your villagers are starving! Build gatherer huts immediately to produce food.", 32, screenHeight - 28, 14, (Color){255, 200, 200, 255});
     } else if (isStarving) {
-        DrawRectangle(16, screenHeight - 56, screenWidth - 32, 40, (Color){200, 120, 50, 220});
-        DrawRectangleLines(16, screenHeight - 56, screenWidth - 32, 40, (Color){140, 80, 30, 255});
-        DrawText(TextFormat("CRITICAL: Low on food (%d villagers, %d food)! Increase production to survive.", villagerCount, food), 32, screenHeight - 40, 16, (Color){82, 66, 51, 255});
+        // Caution alert styling
+        DrawRectangle(16, screenHeight - 56, screenWidth - 32, 40, (Color){120, 90, 40, 240});
+        DrawRectangle(16, screenHeight - 56, screenWidth - 32, 3, (Color){255, 180, 80, 255});
+        DrawRectangleLines(16, screenHeight - 56, screenWidth - 32, 40, (Color){200, 140, 80, 200});
+        DrawText("⚠ CRITICAL: Low on food - Production declining!", 32, screenHeight - 40, 14, (Color){255, 220, 150, 255});
     }
 }
 
