@@ -683,26 +683,9 @@ void InitializeResources(HarvestableResource resources[MAX_HARVESTABLE]) {
         resources[i].active = false;
     }
     
-    // Spawn trees and rocks across the map
-    int treeCount = 0, rockCount = 0;
-    for (int y = 0; y < MAP_H && treeCount < 20; y++) {
-        for (int x = 0; x < MAP_W && treeCount < 20; x++) {
-            if ((x + y) % 7 == 0) {
-                for (int i = 0; i < MAX_HARVESTABLE; i++) {
-                    if (!resources[i].active) {
-                        resources[i].active = true;
-                        resources[i].type = RESOURCE_TREE;
-                        resources[i].x = x;
-                        resources[i].y = y;
-                        resources[i].amount = 3;
-                        treeCount++;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    
+    // Trees are no longer spawned - forests provide the resource gathering zones
+    // Only rocks spawn as secondary resource
+    int rockCount = 0;
     for (int y = 0; y < MAP_H && rockCount < 15; y++) {
         for (int x = 0; x < MAP_W && rockCount < 15; x++) {
             if ((x * 2 + y * 3) % 11 == 0) {

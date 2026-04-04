@@ -43,15 +43,15 @@ int main(void) {
     bool monuments[MAP_W][MAP_H] = {0};
     bool forests[MAP_W][MAP_H] = {0};  // Forest tiles boost food production
     
-    // Initialize forests procedurally (3-5 clusters across the map)
+    // Initialize forests procedurally using balance constants
     srand(12345);  // Deterministic forests for consistency
-    for (int cluster = 0; cluster < 4; cluster++) {
+    for (int cluster = 0; cluster < FOREST_CLUSTER_COUNT; cluster++) {
         int centerX = 5 + (rand() % 20);
         int centerY = 5 + (rand() % 20);
         for (int fy = centerY - 2; fy <= centerY + 2; fy++) {
             for (int fx = centerX - 2; fx <= centerX + 2; fx++) {
                 if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
-                    if (rand() % 3 == 0) {  // 33% chance for forest in area
+                    if ((rand() % 100) < FOREST_DENSITY) {  // Use balance.h constant for density
                         forests[fx][fy] = true;
                     }
                 }
@@ -98,6 +98,8 @@ int main(void) {
     MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
     GameDifficulty gameDifficulty = DIFFICULTY_NORMAL;
     float difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+    int menuOpenFrameDelay = 0;  // Prevent clicks on the frame menu opens
+    int menuSelectionFrameDelay = 0;  // Prevent building after selecting from menu
     Age currentAge = AGE_STONE;
     char ageUpTitle[64] = "Age Up Complete";
     char ageUpSubtitle[96] = "Welcome to the Bronze Age";
@@ -122,6 +124,15 @@ int main(void) {
 
     while (!shouldQuit) {
         float dt = GetFrameTime();
+        
+        // Decrement menu open frame delay
+        if (menuOpenFrameDelay > 0) {
+            menuOpenFrameDelay--;
+        }
+        // Decrement menu selection frame delay (prevent building after selecting from menu)
+        if (menuSelectionFrameDelay > 0) {
+            menuSelectionFrameDelay--;
+        }
 
         // Update music stream
         if (IsAudioDeviceReady() && IsMusicStreamPlaying(gAudioCache.backgroundMusic)) {
@@ -153,58 +164,41 @@ int main(void) {
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Difficulty: HARD - Intense challenge");
                 statusTimer = 3.0f;
+            } else if (IsKeyPressed(KEY_ZERO)) {
+                // DEV MODE - TODO: REMOVE BEFORE RELEASE
+                gameDifficulty = DIFFICULTY_NORMAL;
+                difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                currentMenu = MENU_NONE;
+                currentAge = AGE_MEDIEVAL;  // Skip to Medieval Age for testing
+                // Give some starting resources for testing
+                food = 100;
+                wood = 80;
+                stone = 60;
+                metal = 30;
+                // Add a barracks for testing combat
+                barracks[15][15] = true;
+                snprintf(statusMessage, sizeof(statusMessage), "DEV MODE: Medieval Age unlocked. Barracks added for testing!");
+                statusTimer = 3.0f;
             }
         }
 
         float panSpeed = 500.0f * dt / zoom;
+        // WASD and arrow keys for panning only
         if (!showAgeUpScreen && (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))) camOffset.x += panSpeed;
         if (!showAgeUpScreen && (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))) camOffset.x -= panSpeed;
         if (!showAgeUpScreen && (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))) camOffset.y += panSpeed;
         if (!showAgeUpScreen && (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))) camOffset.y -= panSpeed;
 
+        // Q/E for zoom only
         if (!showAgeUpScreen && IsKeyDown(KEY_E)) zoom += 1.2f * dt;
         if (!showAgeUpScreen && IsKeyDown(KEY_Q)) zoom -= 1.2f * dt;
         if (zoom < 0.35f) zoom = 0.35f;
         if (zoom > 2.5f) zoom = 2.5f;
         
-        // Settings menu toggle
-        if (!showAgeUpScreen && IsKeyPressed(KEY_S) && currentMenu == MENU_NONE) {
-            settings.showSettingsMenu = !settings.showSettingsMenu;
-        }
+        // Settings menu toggle (mouse click based, no key)
+        // Removed - will be button-based instead
 
-        // Quick build shortcuts (disabled when menu is open - use menu system instead)
-        if (!showAgeUpScreen && currentMenu == MENU_NONE) {
-            if (IsKeyPressed(KEY_ONE)) {
-                buildMode = BUILD_HUT;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
-                statusTimer = 1.5f;
-            }
-            if (IsKeyPressed(KEY_TWO)) {
-                buildMode = BUILD_GATHERER;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
-                statusTimer = 1.5f;
-            }
-            if (IsKeyPressed(KEY_THREE)) {
-                buildMode = BUILD_CAMPFIRE;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
-                statusTimer = 1.5f;
-            }
-            if (IsKeyPressed(KEY_FOUR)) {
-                buildMode = BUILD_ROAD;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
-                statusTimer = 1.5f;
-            }
-            if (IsKeyPressed(KEY_FIVE)) {
-                buildMode = BUILD_MINE;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
-                statusTimer = 1.5f;
-            }
-            if (IsKeyPressed(KEY_SIX)) {
-                buildMode = BUILD_WORKSHOP;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
-                statusTimer = 1.5f;
-            }
-        }
+        // Quick build shortcuts removed - all building via mouse clicks now
 
         if (statusTimer > 0.0f) {
             statusTimer -= dt;
@@ -218,19 +212,13 @@ int main(void) {
         
         // Update placement animations
         UpdatePlacementAnims(&placementAnims, dt);
-        
+         
         // Update combat system
         int total_resources = food + wood + stone + metal;
         UpdateCombat(&combat, currentAge, total_resources, difficultyModifier, dt);
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
-        Rectangle hutButton = {28.0f, 150.0f, 96.0f, 28.0f};
-        Rectangle gathererButton = {132.0f, 150.0f, 120.0f, 28.0f};
-        Rectangle campfireButton = {260.0f, 150.0f, 106.0f, 28.0f};
-        Rectangle roadButton = {374.0f, 150.0f, 88.0f, 28.0f};
-        Rectangle mineButton = {470.0f, 150.0f, 76.0f, 28.0f};
-        Rectangle workshopButton = {554.0f, 150.0f, 112.0f, 28.0f};
         
         // Use anchored positioning for responsive layout
         AnchorRect ageContinueAnchor = GetAnchoredRect(ANCHOR_CENTER, 0, 66.0f, 180.0f, 40.0f, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -239,6 +227,7 @@ int main(void) {
         const char *menuTipTitle = NULL;
         const char *menuTipBody = NULL;
         bool clickedBuildMenu = false;
+        bool quickActionClicked = false;
         bool inBounds = hovered.x >= 0 && hovered.y >= 0 && hovered.x < MAP_W && hovered.y < MAP_H;
         bool hoverAffordable = false;
         bool hoverValid = false;
@@ -324,61 +313,9 @@ int main(void) {
             }
         }
 
-        if (CheckCollisionPointRec(mouse, hutButton)) {
-            menuTipTitle = "Hut";
-            menuTipBody = "Cost: 4 wood, 2 stone | Houses 2 villagers";
-        } else if (CheckCollisionPointRec(mouse, gathererButton)) {
-            menuTipTitle = "Gatherer Hut";
-            menuTipBody = "Cost: 3 wood, 1 stone | +3 food/worker/tick";
-        } else if (CheckCollisionPointRec(mouse, campfireButton)) {
-            menuTipTitle = "Campfire";
-            menuTipBody = "Cost: 6 wood, 3 stone | +1 food/tick | +30 storage";
-        } else if (CheckCollisionPointRec(mouse, roadButton)) {
-            menuTipTitle = "Road";
-            menuTipBody = "Cost: 1 wood | 1.5x villager speed";
-        } else if (CheckCollisionPointRec(mouse, mineButton)) {
-            menuTipTitle = "Mine";
-            menuTipBody = "Bronze+ | Cost: 4 wood, 4 stone | +2 metal/tick";
-        } else if (CheckCollisionPointRec(mouse, workshopButton)) {
-            menuTipTitle = "Workshop";
-            menuTipBody = "Iron+ | Cost: 5 wood, 3 stone, 4 metal | +4 stability";
-        }
-
-        if (!showAgeUpScreen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (CheckCollisionPointRec(mouse, hutButton)) {
-                buildMode = BUILD_HUT;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Hut");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            } else if (CheckCollisionPointRec(mouse, gathererButton)) {
-                buildMode = BUILD_GATHERER;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Gatherer Hut");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            } else if (CheckCollisionPointRec(mouse, campfireButton)) {
-                buildMode = BUILD_CAMPFIRE;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Campfire");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            } else if (CheckCollisionPointRec(mouse, roadButton)) {
-                buildMode = BUILD_ROAD;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Road");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            } else if (CheckCollisionPointRec(mouse, mineButton)) {
-                buildMode = BUILD_MINE;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Mine");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            } else if (CheckCollisionPointRec(mouse, workshopButton)) {
-                buildMode = BUILD_WORKSHOP;
-                snprintf(statusMessage, sizeof(statusMessage), "Build mode: Workshop");
-                statusTimer = 1.5f;
-                clickedBuildMenu = true;
-            }
-        }
-
-        if (!showAgeUpScreen && !clickedBuildMenu && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        // Old toolbar buttons removed - all building is now via dropdown menu
+        
+        if (!showAgeUpScreen && !clickedBuildMenu && !quickActionClicked && menuSelectionFrameDelay == 0 && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, villagers);
@@ -531,7 +468,7 @@ int main(void) {
                 statusTimer = 1.7f;
             }
         }
-        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE) {
+        if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE && menuSelectionFrameDelay == 0) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             if (huts[gx][gy]) {
@@ -1422,11 +1359,19 @@ int main(void) {
         
         // Draw main UI panels
         DrawResourcesPanel(food, wood, stone, metal, storageCap, stability, currentAge, currentSeason, SCREEN_WIDTH);
-        DrawResearchPanel(advancedFarming, farmingResearch, metalworking, metalResearch, defense, defenseResearch, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
-        // Draw build menu buttons
-        BuildMenuButtons buildButtons = InitializeBuildMenuButtons();
-        DrawBuildMenuButtons(buildButtons, buildMode);
+        // Draw quick action buttons (mouse-centric menu)
+        QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
+        DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Handle mouse clicks on quick action buttons - check if any button was clicked
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE && menuOpenFrameDelay == 0) {
+            int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
+            if (result == 1) {
+                quickActionClicked = true;  // Prevent click from reaching map
+                menuOpenFrameDelay = 2;  // Skip next 2 frames to prevent click-through
+            }
+        }
         
         // Draw menu tooltip
         DrawMenuTooltip(menuTipTitle, menuTipBody);
@@ -1463,11 +1408,6 @@ int main(void) {
         // Draw combat units (militia and barbarians)
         DrawCombatUnits(&combat, zoom, camOffset);
         
-        // Draw combat status panel during Medieval Age+
-        if (currentAge >= AGE_MEDIEVAL) {
-            DrawCombatStatusPanel(combat.militia_count, combat.barbarian_count, combat.wave_count, SCREEN_WIDTH, SCREEN_HEIGHT);
-        }
-        
         // Draw starvation warning
         DrawStarvationWarning(isStarving, food == 0, food, villagerCount, SCREEN_HEIGHT, SCREEN_WIDTH);
         
@@ -1477,6 +1417,14 @@ int main(void) {
         // Draw age-up modal screen
         DrawAgeUpScreen(showAgeUpScreen, ageUpTitle, ageUpSubtitle, ageContinueButton, SCREEN_WIDTH, SCREEN_HEIGHT);
         
+        // Draw AoE-style bottom HUD bar (consolidates research, combat status, and key info)
+        DrawGameBottomBar(food, wood, stone, metal, storageCap, stability,
+                         combat.militia_count, combat.barbarian_count, combat.wave_count,
+                         advancedFarming, farmingResearch,
+                         metalworking, metalResearch,
+                         defense, defenseResearch,
+                         currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
         // Draw menu system
         if (currentMenu == MENU_DIFFICULTY) {
             DrawDifficultyMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -1484,6 +1432,35 @@ int main(void) {
             DrawMainMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_BUILD) {
             DrawBuildMenu(currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+            
+            // Check if click is on the BUILD button itself - if so, ignore it (it's handled by quick action handler)
+            QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
+            bool clickOnBuildButton = IsMouseOverRect(quickButtons.buildMenu, mouse);
+            
+            // Handle mouse clicks on build menu items (only if menu has been open for at least 2 frames and not clicking the button)
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && menuOpenFrameDelay == 0 && !clickOnBuildButton) {
+                int panelX = 28;
+                int panelY = 228;
+                int itemX = panelX + 12;
+                int itemY = panelY + 28;
+                int itemSpacing = 24;
+                
+                // Check which building was clicked
+                for (int i = 0; i < 10; i++) {
+                    Rectangle itemRect = {(float)itemX - 5, (float)(itemY - 5), 270.0f, 20.0f};
+                    if (CheckCollisionPointRec(mouse, itemRect)) {
+                        // Building order: Hut, Gatherer, Campfire, Road, Mine, Workshop, Tavern, Smelter, Barracks, Monument
+                        BuildMode modes[] = {BUILD_HUT, BUILD_GATHERER, BUILD_CAMPFIRE, BUILD_ROAD, BUILD_MINE, BUILD_WORKSHOP, BUILD_TAVERN, BUILD_SMELTER, BUILD_BARRACKS, BUILD_MONUMENT};
+                        buildMode = modes[i];
+                        currentMenu = MENU_NONE;
+                        menuSelectionFrameDelay = 2;  // Prevent building on map for 2 frames
+                        snprintf(statusMessage, sizeof(statusMessage), "Build mode activated (ESC to cancel)");
+                        statusTimer = 1.5f;
+                        break;
+                    }
+                    itemY += itemSpacing;
+                }
+            }
         } else if (currentMenu == MENU_RESEARCH) {
             DrawResearchMenu(advancedFarming, metalworking, defense, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_SETTINGS) {

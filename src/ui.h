@@ -35,9 +35,31 @@ typedef struct {
     Rectangle workshop;
 } BuildMenuButtons;
 
+// Mouse-centric quick action buttons
+typedef struct {
+    Rectangle buildMenu;      // Opens build menu
+    Rectangle researchMenu;   // Opens research menu
+    Rectangle save;           // Save game
+    Rectangle load;           // Load game
+    Rectangle settings;       // Settings menu
+    Rectangle help;           // Help/info
+} QuickActionButtons;
+
+// Helper to check if mouse is over rectangle
+static inline bool IsMouseOverRect(Rectangle rect, Vector2 mouse) {
+    return mouse.x >= rect.x && mouse.x <= rect.x + rect.width &&
+           mouse.y >= rect.y && mouse.y <= rect.y + rect.height;
+}
+
 // Button initialization and rendering
 BuildMenuButtons InitializeBuildMenuButtons(void);
 void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode);
+
+// Mouse-centric UI
+QuickActionButtons InitializeQuickActionButtons(int screenWidth, int screenHeight);
+void DrawQuickActionButtons(QuickActionButtons buttons, Vector2 mouse, int screenWidth, int screenHeight);
+BuildMode HandleBuildButtonClicks(BuildMenuButtons buttons, Vector2 mouse, bool mouseClicked, Age age);
+BuildMode HandleQuickActionClicks(QuickActionButtons buttons, Vector2 mouse, bool mouseClicked, MenuState *currentMenu, bool *showSettings);
 
 // Main UI panels
 void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth);
@@ -52,6 +74,14 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
 // Status feedback
 void DrawStatusMessage(const char* msg);
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth);
+
+// AoE-style HUD bar
+void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap, float stability, 
+                       int militiaCount, int barbarianCount, int waveCount,
+                       int advancedFarming, float farmingResearch, 
+                       int metalworking, float metalResearch, 
+                       int defense, float defenseResearch, 
+                       Age age, int screenWidth, int screenHeight);
 
 // Game state screens
 void DrawAgeAdvanceButton(Age currentAge, bool canAdvance, int screenW, int screenH);

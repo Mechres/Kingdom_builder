@@ -53,6 +53,11 @@
 #define FARMER_BONUS_MULTIPLIER 1.2f         // +20% food production with farmers
 #define FARMER_BONUS_WITH_RESEARCH 1.3f      // +30% with advanced farming research
 
+// FOREST GENERATION
+// ============================================================================
+#define FOREST_CLUSTER_COUNT 4               // Number of forest clusters on map
+#define FOREST_DENSITY 33                    // Percentage chance for forest tile in cluster (1-100)
+
 // COMBAT & BARBARIANS (for future combat tuning)
 // ============================================================================
 #define MILITIA_HEALTH 100
@@ -64,7 +69,7 @@
 #define BARBARIAN_MOVEMENT_SPEED 0.33f       // Tiles per second
 
 #define MILITIA_SPAWN_RATE 5                 // Spawn 1 militia per N ticks per barracks (Medieval Age+)
-#define BARBARIAN_SPAWN_INTERVAL 45          // Ticks between barbarian waves
+#define BARBARIAN_SPAWN_INTERVAL 90          // Ticks between barbarian waves (increased from 45 for better balance)
 #define BARBARIAN_SPAWN_EDGE_RANGE 1         // Spawn at positions 1-29 on map edges
 
 // STABILITY & SATISFACTION
