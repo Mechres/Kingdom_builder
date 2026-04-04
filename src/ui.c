@@ -3,6 +3,83 @@
 #include "config.h"
 #include <stdio.h>
 
+static const Color UI_PANEL_BG = {40, 35, 30, 240};
+static const Color UI_PANEL_ACCENT = {200, 150, 80, 255};
+static const Color UI_PANEL_BORDER = {150, 120, 80, 200};
+static const Color UI_TEXT_PRIMARY = {220, 214, 204, 255};
+static const Color UI_TEXT_MUTED = {156, 148, 136, 220};
+static const Color UI_STATE_NORMAL = {60, 55, 50, 220};
+static const Color UI_STATE_NORMAL_BORDER = {110, 98, 82, 205};
+static const Color UI_STATE_HOVER = {85, 74, 60, 240};
+static const Color UI_STATE_HOVER_BORDER = {212, 168, 98, 255};
+static const Color UI_STATE_ACTIVE = {150, 114, 68, 255};
+static const Color UI_STATE_ACTIVE_BORDER = {230, 188, 116, 255};
+static const Color UI_STATE_DISABLED = {52, 50, 48, 170};
+static const Color UI_STATE_DISABLED_BORDER = {90, 84, 76, 170};
+static const Color UI_STATE_WARNING = {138, 96, 52, 240};
+static const Color UI_STATE_WARNING_BORDER = {226, 168, 96, 255};
+static const Color UI_STATE_DANGER = {122, 60, 56, 245};
+static const Color UI_STATE_DANGER_BORDER = {220, 120, 112, 240};
+static const Color UI_MODAL_OVERLAY = {0, 0, 0, 186};
+
+typedef enum {
+    UI_BTN_NORMAL = 0,
+    UI_BTN_HOVER,
+    UI_BTN_ACTIVE,
+    UI_BTN_DISABLED
+} UiButtonState;
+
+static void GetButtonColors(UiButtonState state, Color *fill, Color *border, Color *text) {
+    if (state == UI_BTN_DISABLED) {
+        *fill = UI_STATE_DISABLED;
+        *border = UI_STATE_DISABLED_BORDER;
+        *text = UI_TEXT_MUTED;
+    } else if (state == UI_BTN_ACTIVE) {
+        *fill = UI_STATE_ACTIVE;
+        *border = UI_STATE_ACTIVE_BORDER;
+        *text = (Color){248, 242, 232, 255};
+    } else if (state == UI_BTN_HOVER) {
+        *fill = UI_STATE_HOVER;
+        *border = UI_STATE_HOVER_BORDER;
+        *text = (Color){248, 242, 232, 255};
+    } else {
+        *fill = UI_STATE_NORMAL;
+        *border = UI_STATE_NORMAL_BORDER;
+        *text = UI_TEXT_PRIMARY;
+    }
+}
+
+static void DrawMenuButton(Rectangle rect, const char* label, int fontSize, UiButtonState state) {
+    Color fill, border, text;
+    GetButtonColors(state, &fill, &border, &text);
+    DrawRectangleRounded(rect, 0.1f, 6, fill);
+    DrawRectangleRoundedLines(rect, 0.1f, 6, border);
+    int textW = MeasureText(label, fontSize);
+    DrawText(label, (int)(rect.x + (rect.width - textW) * 0.5f), (int)(rect.y + (rect.height - fontSize) * 0.5f), fontSize, text);
+}
+
+static void DrawModalChrome(Rectangle panel) {
+    DrawRectangle((int)panel.x, (int)panel.y, (int)panel.width, (int)panel.height, UI_PANEL_BG);
+    DrawRectangle((int)panel.x, (int)panel.y, (int)panel.width, 4, UI_PANEL_ACCENT);
+    DrawRectangleLines((int)panel.x, (int)panel.y, (int)panel.width, (int)panel.height, UI_PANEL_BORDER);
+}
+
+Rectangle GetMenuPanelRect(MenuState menu, int screenW, int screenH) {
+    int panelW = 420;
+    int panelH = 340;
+    if (menu == MENU_DIFFICULTY) { panelW = 440; panelH = 380; }
+    else if (menu == MENU_BUILD) { panelW = 520; panelH = 450; }
+    else if (menu == MENU_RESEARCH) { panelW = 450; panelH = 470; }
+    else if (menu == MENU_SETTINGS) { panelW = 420; panelH = 360; }
+    else if (menu == MENU_SAVE) { panelW = 500; panelH = 400; }
+    return (Rectangle){(float)((screenW - panelW) / 2), (float)((screenH - panelH) / 2), (float)panelW, (float)panelH};
+}
+
+Rectangle GetMenuCloseRect(MenuState menu, int screenW, int screenH) {
+    Rectangle panel = GetMenuPanelRect(menu, screenW, screenH);
+    return (Rectangle){panel.x + panel.width - 34.0f, panel.y + 10.0f, 22.0f, 22.0f};
+}
+
 static void FormatCompactInt(int value, char *out, int outSize) {
     if (value >= 1000000) {
         snprintf(out, outSize, "%.1fM", value / 1000000.0f);
@@ -57,21 +134,19 @@ QuickActionButtons InitializeQuickActionButtons(int screenWidth, int screenHeigh
 }
 
 void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
-    // Modern dark theme buttons
-    Color hutFill = (currentMode == BUILD_HUT) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
-    Color gathererFill = (currentMode == BUILD_GATHERER) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
-    Color campfireFill = (currentMode == BUILD_CAMPFIRE) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
-    Color roadFill = (currentMode == BUILD_ROAD) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
-    Color mineFill = (currentMode == BUILD_MINE) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
-    Color workshopFill = (currentMode == BUILD_WORKSHOP) ? (Color){255, 200, 80, 255} : (Color){60, 55, 50, 220};
+    Color hutFill = (currentMode == BUILD_HUT) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
+    Color gathererFill = (currentMode == BUILD_GATHERER) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
+    Color campfireFill = (currentMode == BUILD_CAMPFIRE) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
+    Color roadFill = (currentMode == BUILD_ROAD) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
+    Color mineFill = (currentMode == BUILD_MINE) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
+    Color workshopFill = (currentMode == BUILD_WORKSHOP) ? UI_STATE_ACTIVE : UI_STATE_NORMAL;
     
-    // Gold borders for active, muted for inactive
-    Color hutBorder = (currentMode == BUILD_HUT) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
-    Color gathererBorder = (currentMode == BUILD_GATHERER) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
-    Color campfireBorder = (currentMode == BUILD_CAMPFIRE) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
-    Color roadBorder = (currentMode == BUILD_ROAD) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
-    Color mineBorder = (currentMode == BUILD_MINE) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
-    Color workshopBorder = (currentMode == BUILD_WORKSHOP) ? (Color){200, 150, 80, 255} : (Color){100, 90, 80, 200};
+    Color hutBorder = (currentMode == BUILD_HUT) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
+    Color gathererBorder = (currentMode == BUILD_GATHERER) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
+    Color campfireBorder = (currentMode == BUILD_CAMPFIRE) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
+    Color roadBorder = (currentMode == BUILD_ROAD) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
+    Color mineBorder = (currentMode == BUILD_MINE) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
+    Color workshopBorder = (currentMode == BUILD_WORKSHOP) ? UI_STATE_ACTIVE_BORDER : UI_STATE_NORMAL_BORDER;
     
     DrawRectangleRounded(buttons.hut, 0.2f, 6, hutFill);
     DrawRectangleRounded(buttons.gatherer, 0.2f, 6, gathererFill);
@@ -87,69 +162,25 @@ void DrawBuildMenuButtons(BuildMenuButtons buttons, BuildMode currentMode) {
     DrawRectangleRoundedLines(buttons.mine, 0.2f, 6, mineBorder);
     DrawRectangleRoundedLines(buttons.workshop, 0.2f, 6, workshopBorder);
     
-    // Text color: bright when selected, muted when not
-    Color textColor = (Color){200, 200, 200, 255};
-    Color textMuted = (Color){140, 140, 140, 200};
-    
-    DrawText("1 Hut", 52, 155, 16, (currentMode == BUILD_HUT) ? WHITE : textMuted);
-    DrawText("2 Gather", 148, 155, 16, (currentMode == BUILD_GATHERER) ? WHITE : textMuted);
-    DrawText("3 Fire", 280, 155, 16, (currentMode == BUILD_CAMPFIRE) ? WHITE : textMuted);
-    DrawText("4 Road", 391, 155, 16, (currentMode == BUILD_ROAD) ? WHITE : textMuted);
-    DrawText("5 Mine", 483, 155, 16, (currentMode == BUILD_MINE) ? WHITE : textMuted);
-    DrawText("6 Work", 582, 155, 16, (currentMode == BUILD_WORKSHOP) ? WHITE : textMuted);
+    DrawText("1 Hut", 52, 155, 16, (currentMode == BUILD_HUT) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
+    DrawText("2 Gather", 148, 155, 16, (currentMode == BUILD_GATHERER) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
+    DrawText("3 Fire", 280, 155, 16, (currentMode == BUILD_CAMPFIRE) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
+    DrawText("4 Road", 391, 155, 16, (currentMode == BUILD_ROAD) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
+    DrawText("5 Mine", 483, 155, 16, (currentMode == BUILD_MINE) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
+    DrawText("6 Work", 582, 155, 16, (currentMode == BUILD_WORKSHOP) ? (Color){248, 242, 232, 255} : UI_TEXT_MUTED);
 }
 
 void DrawQuickActionButtons(QuickActionButtons buttons, Vector2 mouse, int screenWidth, int screenHeight) {
-    // Draw BUILD button
     bool buildHovered = IsMouseOverRect(buttons.buildMenu, mouse);
-    Color bgColor = buildHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    Color borderColor = buildHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.buildMenu, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.buildMenu, 0.2f, 6, borderColor);
-    int textW = MeasureText("BUILD", 12);
-    DrawText("BUILD", (int)(buttons.buildMenu.x + (buttons.buildMenu.width - textW) * 0.5f), (int)(buttons.buildMenu.y + 6), 12, 
-             buildHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
-    
-    // Draw RESEARCH button
     bool researchHovered = IsMouseOverRect(buttons.researchMenu, mouse);
-    bgColor = researchHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    borderColor = researchHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.researchMenu, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.researchMenu, 0.2f, 6, borderColor);
-    textW = MeasureText("RESEARCH", 12);
-    DrawText("RESEARCH", (int)(buttons.researchMenu.x + (buttons.researchMenu.width - textW) * 0.5f), (int)(buttons.researchMenu.y + 6), 12, 
-             researchHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
-    
-    // Draw SAVE button
     bool saveHovered = IsMouseOverRect(buttons.save, mouse);
-    bgColor = saveHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    borderColor = saveHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.save, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.save, 0.2f, 6, borderColor);
-    textW = MeasureText("SAVE", 12);
-    DrawText("SAVE", (int)(buttons.save.x + (buttons.save.width - textW) * 0.5f), (int)(buttons.save.y + 6), 12, 
-             saveHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
-    
-    // Draw LOAD button
     bool loadHovered = IsMouseOverRect(buttons.load, mouse);
-    bgColor = loadHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    borderColor = loadHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.load, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.load, 0.2f, 6, borderColor);
-    textW = MeasureText("LOAD", 12);
-    DrawText("LOAD", (int)(buttons.load.x + (buttons.load.width - textW) * 0.5f), (int)(buttons.load.y + 6), 12, 
-             loadHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
-    
-    // Draw SETTINGS button
     bool settingsHovered = IsMouseOverRect(buttons.settings, mouse);
-    bgColor = settingsHovered ? (Color){80, 70, 60, 240} : (Color){60, 55, 50, 220};
-    borderColor = settingsHovered ? (Color){255, 200, 100, 255} : (Color){100, 90, 80, 200};
-    DrawRectangleRounded(buttons.settings, 0.2f, 6, bgColor);
-    DrawRectangleRoundedLines(buttons.settings, 0.2f, 6, borderColor);
-    textW = MeasureText("SETTINGS", 12);
-    DrawText("SETTINGS", (int)(buttons.settings.x + (buttons.settings.width - textW) * 0.5f), (int)(buttons.settings.y + 6), 12, 
-             settingsHovered ? (Color){255, 255, 255, 255} : (Color){200, 200, 200, 200});
-    
+    DrawMenuButton(buttons.buildMenu, "BUILD", 12, buildHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(buttons.researchMenu, "RESEARCH", 12, researchHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(buttons.save, "SAVE", 12, saveHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(buttons.load, "LOAD", 12, loadHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(buttons.settings, "SETTINGS", 12, settingsHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
 }
 
 BuildMode HandleBuildButtonClicks(BuildMenuButtons buttons, Vector2 mouse, bool mouseClicked, Age age) {
@@ -200,15 +231,15 @@ BuildMode HandleQuickActionClicks(QuickActionButtons buttons, Vector2 mouse, boo
 void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap, float stability, Age age, Season season, int screenWidth) {
     const char *ageName = (age == AGE_STONE) ? "STONE AGE" : (age == AGE_BRONZE) ? "BRONZE AGE" : (age == AGE_IRON) ? "IRON AGE" : "MEDIEVAL";
     const char *seasonName = (season == SEASON_SPRING) ? "Spring" : (season == SEASON_SUMMER) ? "Summer" : (season == SEASON_FALL) ? "Fall" : "Winter";
-    Color seasonColor = (season == SEASON_WINTER) ? (Color){100, 150, 200, 255} : (Color){82, 66, 51, 255};
+    Color seasonColor = (season == SEASON_WINTER) ? (Color){132, 172, 212, 255} : (Color){170, 150, 126, 255};
     
     // Modern gradient background panel
-    DrawRectangle(16, 16, 720, 108, (Color){40, 35, 30, 240});
-    DrawRectangle(16, 16, 720, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(16, 16, 720, 108, (Color){150, 120, 80, 200});
+    DrawRectangle(16, 16, 720, 108, UI_PANEL_BG);
+    DrawRectangle(16, 16, 720, 4, UI_PANEL_ACCENT);
+    DrawRectangleLines(16, 16, 720, 108, UI_PANEL_BORDER);
     
     // Title with better spacing
-    DrawText("KINGDOM BUILDER", 28, 26, 20, (Color){255, 200, 100, 255});
+    DrawText("KINGDOM BUILDER", 28, 26, 20, (Color){238, 200, 124, 255});
     
     // Age and Season on same line, right-aligned
     const char *ageSeasonText = TextFormat("Age: %s | Season: %s", ageName, seasonName);
@@ -230,34 +261,34 @@ void DrawResourcesPanel(int food, int wood, int stone, int metal, int storageCap
     // Food (Green icon indicator)
     DrawCircle(resX + 8, resY + 2, 4, (Color){100, 200, 100, 255});
     DrawText(TextFormat("Food: %s/%s", foodBuf, capBuf), resX + 16, resY - 2, 14, 
-        food < storageCap * 0.3f ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
+        food < storageCap * 0.3f ? UI_STATE_DANGER_BORDER : UI_TEXT_PRIMARY);
     
     // Wood (Brown icon indicator)
     DrawCircle(resX + resSpacing + 8, resY + 2, 4, (Color){180, 140, 80, 255});
-    DrawText(TextFormat("Wood: %s/%s", woodBuf, capBuf), resX + resSpacing + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Wood: %s/%s", woodBuf, capBuf), resX + resSpacing + 16, resY - 2, 14, UI_TEXT_PRIMARY);
     
     // Stone (Gray icon indicator)
     DrawCircle(resX + resSpacing * 2 + 8, resY + 2, 4, (Color){140, 140, 140, 255});
-    DrawText(TextFormat("Stone: %s/%s", stoneBuf, capBuf), resX + resSpacing * 2 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Stone: %s/%s", stoneBuf, capBuf), resX + resSpacing * 2 + 16, resY - 2, 14, UI_TEXT_PRIMARY);
     
     // Metal (Yellow icon indicator)
     DrawCircle(resX + resSpacing * 3 + 8, resY + 2, 4, (Color){255, 220, 100, 255});
-    DrawText(TextFormat("Metal: %s/50", metalBuf), resX + resSpacing * 3 + 16, resY - 2, 14, (Color){200, 200, 200, 255});
+    DrawText(TextFormat("Metal: %s/50", metalBuf), resX + resSpacing * 3 + 16, resY - 2, 14, UI_TEXT_PRIMARY);
     
     // Stability bar (improved visual)
     int stabilityX = resX;
     int stabilityY = resY + 24;
-    DrawText("Stability:", stabilityX, stabilityY - 2, 12, (Color){180, 180, 180, 255});
+    DrawText("Stability:", stabilityX, stabilityY - 2, 12, UI_TEXT_MUTED);
     
     float stabilityPercent = (stability / 100.0f) * 250.0f;
     Color stabilityColor = (stability >= 66.0f) ? (Color){100, 200, 100, 255} : 
                           (stability >= 33.0f) ? (Color){255, 200, 80, 255} : 
                           (Color){255, 80, 80, 255};
     
-    DrawRectangle(stabilityX + 90, stabilityY + 2, 250, 14, (Color){60, 55, 50, 200});
+    DrawRectangle(stabilityX + 90, stabilityY + 2, 250, 14, UI_STATE_NORMAL);
     DrawRectangle(stabilityX + 90, stabilityY + 2, (int)stabilityPercent, 14, stabilityColor);
-    DrawRectangleLines(stabilityX + 90, stabilityY + 2, 250, 14, (Color){150, 120, 80, 150});
-    DrawText(TextFormat("%.0f%%", stability), stabilityX + 350, stabilityY, 12, (Color){180, 180, 180, 255});
+    DrawRectangleLines(stabilityX + 90, stabilityY + 2, 250, 14, UI_PANEL_BORDER);
+    DrawText(TextFormat("%.0f%%", stability), stabilityX + 350, stabilityY, 12, UI_TEXT_MUTED);
 }
 
 void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalworking, float metalResearch, int defense, float defenseResearch, Age age, int screenWidth, int screenHeight) {
@@ -372,10 +403,10 @@ void DrawStatusMessage(const char* msg) {
     int panelH = 34;
     int panelX = (1280 - panelW) / 2;
     int panelY = 174;
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 230});
-    DrawRectangle(panelX, panelY, panelW, 3, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
-    DrawText(msg, panelX + 14, panelY + 9, 14, (Color){255, 200, 100, 255});
+    DrawRectangle(panelX, panelY, panelW, panelH, UI_PANEL_BG);
+    DrawRectangle(panelX, panelY, panelW, 3, UI_PANEL_ACCENT);
+    DrawRectangleLines(panelX, panelY, panelW, panelH, UI_PANEL_BORDER);
+    DrawText(msg, panelX + 14, panelY + 9, 14, (Color){236, 198, 124, 255});
 }
 
 void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight) {
@@ -397,9 +428,9 @@ void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerC
         int panelX = (screenWidth - panelW) / 2;
         int panelY = 174;
         
-        DrawRectangle(panelX, panelY, panelW, panelH, (Color){139, 40, 40, 240});
-        DrawRectangle(panelX, panelY, panelW, 3, (Color){255, 100, 100, 255});
-        DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){200, 80, 80, 200});
+        DrawRectangle(panelX, panelY, panelW, panelH, UI_STATE_DANGER);
+        DrawRectangle(panelX, panelY, panelW, 3, UI_STATE_DANGER_BORDER);
+        DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){185, 92, 88, 220});
         
         DrawText("NO FOOD - BUILD GATHERERS! Population will decline", panelX + 14, panelY + 12, 14, (Color){255, 150, 150, 255});
     } else if (isStarving) {
@@ -408,9 +439,9 @@ void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerC
         int panelX = (screenWidth - panelW) / 2;
         int panelY = 174;
         
-        DrawRectangle(panelX, panelY, panelW, panelH, (Color){120, 90, 40, 240});
-        DrawRectangle(panelX, panelY, panelW, 3, (Color){255, 180, 80, 255});
-        DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){200, 140, 80, 200});
+        DrawRectangle(panelX, panelY, panelW, panelH, UI_STATE_WARNING);
+        DrawRectangle(panelX, panelY, panelW, 3, UI_STATE_WARNING_BORDER);
+        DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){176, 132, 86, 220});
         
         DrawText("LOW FOOD - Production declining", panelX + 14, panelY + 9, 14, (Color){255, 220, 150, 255});
     }
@@ -420,8 +451,8 @@ void DrawAgeAdvanceButton(Age currentAge, bool canAdvance, int screenW, int scre
     if (!canAdvance) return;
     
     Rectangle advanceBtn = {(float)(screenW - 280), (float)(screenH - 80), 260.0f, 60.0f};
-    DrawRectangleRounded(advanceBtn, 0.1f, 8, (Color){120, 180, 120, 255});
-    DrawRectangleLinesEx(advanceBtn, 2.0f, (Color){60, 120, 60, 255});
+    DrawRectangleRounded(advanceBtn, 0.1f, 8, UI_STATE_ACTIVE);
+    DrawRectangleLinesEx(advanceBtn, 2.0f, UI_STATE_ACTIVE_BORDER);
     
     if (currentAge == AGE_STONE) {
         DrawText("ADVANCE TO BRONZE AGE", screenW - 265, screenH - 65, 18, (Color){255, 255, 255, 255});
@@ -446,8 +477,8 @@ void DrawAgeUpScreen(bool showScreen, const char* title, const char* subtitle, R
     DrawText("Your settlement can now grow into more advanced systems.", (int)panel.x + 56, (int)panel.y + 126, 18, (Color){82, 66, 51, 255});
     DrawText("Next unlocks: metal, mines, workshops, and deeper progression.", (int)panel.x + 40, (int)panel.y + 154, 18, (Color){82, 66, 51, 255});
     
-    DrawRectangleRounded(continueBtn, 0.2f, 8, (Color){120, 180, 120, 255});
-    DrawRectangleLinesEx(continueBtn, 2.0f, (Color){60, 120, 60, 255});
+    DrawRectangleRounded(continueBtn, 0.2f, 8, UI_STATE_ACTIVE);
+    DrawRectangleLinesEx(continueBtn, 2.0f, UI_STATE_ACTIVE_BORDER);
     DrawText("Continue", (int)continueBtn.x + 47, (int)continueBtn.y + 10, 22, (Color){255, 255, 255, 255});
     DrawText("(Enter/Space also works)", (int)panel.x + 170, (int)panel.y + 250, 15, (Color){125, 98, 72, 255});
 }
@@ -468,20 +499,14 @@ void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int scre
 }
 
 // Menu system functions
-void DrawDifficultyMenu(int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 200});
-    
-    // Menu panel
-    int panelW = 420;
-    int panelH = 360;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+void DrawDifficultyMenu(int legacyPoints, const char *perkSummary, int screenW, int screenH) {
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_DIFFICULTY, screenW, screenH);
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    DrawModalChrome(panel);
     
     // Title
     DrawText("SELECT DIFFICULTY", panelX + 40, panelY + 20, 24, (Color){255, 200, 100, 255});
@@ -526,23 +551,22 @@ void DrawDifficultyMenu(int screenW, int screenH) {
     DrawText("Test Medieval Age immediately", panelX + 70, optionY + 22, 12, (Color){180, 180, 200, 200});
     
     // Instructions
-    DrawText("Click a difficulty to start", panelX + 40, panelY + panelH - 40, 14, (Color){150, 150, 150, 200});
+    DrawText("Click a difficulty to start", panelX + 40, panelY + panelH - 60, 14, (Color){150, 150, 150, 200});
+    DrawText(TextFormat("Legacy Points: %d", legacyPoints), panelX + 40, panelY + panelH - 40, 14, (Color){220, 190, 130, 240});
+    DrawText(perkSummary ? perkSummary : "Perks: none", panelX + 40, panelY + panelH - 22, 12, (Color){185, 170, 145, 220});
 }
 
 void DrawMainMenu(int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
-    
-    // Menu panel - larger for better visual impact
-    int panelW = 420;
-    int panelH = 340;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_MAIN, screenW, screenH);
+    Rectangle closeRect = GetMenuCloseRect(MENU_MAIN, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    bool closeHovered = CheckCollisionPointRec(mouse, closeRect);
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
     
     // Title with better styling
     DrawText("⚔ KINGDOM BUILDER ⚔", panelX + 20, panelY + 15, 22, (Color){255, 200, 100, 255});
@@ -551,56 +575,37 @@ void DrawMainMenu(int screenW, int screenH) {
     int optionY = panelY + 70;
     int optionSpacing = 60;
     
-    // SAVE/LOAD
-    Color saveBtnColor = (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, saveBtnColor);
-    DrawText("V", panelX + 39, optionY + 2, 14, saveBtnColor);
-    DrawText("SAVE / LOAD", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    Rectangle saveRect = {(float)(panelX + 22), (float)(optionY - 8), (float)(panelW - 64), 42.0f};
+    Rectangle settingsRect = {(float)(panelX + 22), (float)(optionY + optionSpacing - 8), (float)(panelW - 64), 42.0f};
+    Rectangle resumeRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 2 - 8), (float)(panelW - 64), 42.0f};
+    DrawMenuButton(saveRect, "SAVE / LOAD", 16, CheckCollisionPointRec(mouse, saveRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     DrawText("Manage save slots", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
-    // SETTINGS
     optionY += optionSpacing;
-    Color settingsColor = (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, settingsColor);
-    DrawText("S", panelX + 39, optionY + 2, 14, settingsColor);
-    
-    DrawText("SETTINGS", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawMenuButton(settingsRect, "SETTINGS", 16, CheckCollisionPointRec(mouse, settingsRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     DrawText("Game options and toggles", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
     
-    // RESUME
     optionY += optionSpacing;
-    Color resumeColor = (Color){200, 200, 200, 255};
-    DrawRectangle(panelX + 30, optionY - 2, 30, 24, (Color){60, 55, 50, 150});
-    DrawRectangleLines(panelX + 30, optionY - 2, 30, 24, resumeColor);
-    DrawText("R", panelX + 39, optionY + 2, 14, resumeColor);
-    DrawText("RESUME", panelX + 70, optionY, 16, (Color){200, 200, 200, 255});
+    DrawMenuButton(resumeRect, "RESUME", 16, CheckCollisionPointRec(mouse, resumeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     DrawText("Return to the game", panelX + 70, optionY + 18, 12, (Color){150, 150, 150, 200});
+    DrawMenuButton(closeRect, "X", 14, closeHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Instructions at bottom with separator
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Click an option, or press ESC to resume", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Click option, outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
-    
-    // Centered modal panel
-    int panelW = 520;
-    int panelH = 450;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 3, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
-    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
-    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
-    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
-    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_BUILD, screenW, screenH);
+    Rectangle closeRect = GetMenuCloseRect(MENU_BUILD, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
+    DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
     DrawText("BUILD MENU", panelX + 20, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -625,13 +630,18 @@ void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int scre
     };
     
     for (int i = 0; i < 10; i++) {
+        Rectangle itemRect = {(float)(itemX - 10), (float)(itemY - 4), 468.0f, 24.0f};
         bool available = (currentAge >= buildings[i].reqAge);
+        bool hovered = CheckCollisionPointRec(mouse, itemRect);
         bool selected = (selectedMode == (BuildMode)i);
         Color textColor = available ? (selected ? (Color){255, 220, 120, 255} : (Color){255, 255, 255, 255}) : (Color){100, 100, 100, 150};
         Color costColor = available ? (Color){150, 180, 150, 200} : (Color){100, 100, 100, 120};
-        if (selected) {
-            DrawRectangle(itemX - 10, itemY - 4, 468, 24, (Color){95, 75, 50, 120});
-            DrawRectangleLines(itemX - 10, itemY - 4, 468, 24, (Color){220, 170, 90, 210});
+        if (selected || (available && hovered)) {
+            UiButtonState state = selected ? UI_BTN_ACTIVE : UI_BTN_HOVER;
+            Color fill, border, text;
+            GetButtonColors(state, &fill, &border, &text);
+            DrawRectangleRounded(itemRect, 0.08f, 4, fill);
+            DrawRectangleRoundedLines(itemRect, 0.08f, 4, border);
         }
         
         // Draw number and name
@@ -649,24 +659,19 @@ void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int scre
     DrawText("Click a building | Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 30, 12, (Color){200, 150, 80, 255});
 }
 
-void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills, Age currentAge, int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
-    
-    // Menu panel
-    int panelW = 450;
-    int panelH = 410;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
-    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
-    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
-    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
-    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills,
+                      int smelterUpgradeLevel, int workshopUpgradeLevel, int tavernUpgradeLevel, int barracksUpgradeLevel,
+                      Age currentAge, int screenW, int screenH) {
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_RESEARCH, screenW, screenH);
+    Rectangle closeRect = GetMenuCloseRect(MENU_RESEARCH, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
+    DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
     DrawText("RESEARCH", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -720,29 +725,30 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int lo
         itemY += itemSpacing;
     }
     
+    int upgradesY = panelY + 346;
+    DrawLine(panelX + 20, upgradesY - 10, panelX + panelW - 20, upgradesY - 10, (Color){100, 90, 80, 130});
+    DrawText("BUILDING UPGRADES", panelX + 30, upgradesY, 14, (Color){230, 190, 120, 240});
+    DrawText(TextFormat("[8/O] Smelter L%d (need Logistics/Trade Network)", smelterUpgradeLevel), panelX + 30, upgradesY + 24, 12, (Color){190, 190, 190, 220});
+    DrawText(TextFormat("[9] Workshop L%d (need Logistics/Trade Network)", workshopUpgradeLevel), panelX + 30, upgradesY + 42, 12, (Color){190, 190, 190, 220});
+    DrawText(TextFormat("[J] Tavern L%d (need Logistics I)", tavernUpgradeLevel), panelX + 30, upgradesY + 60, 12, (Color){190, 190, 190, 220});
+    DrawText(TextFormat("[G] Barracks L%d (need Command Drills I)", barracksUpgradeLevel), panelX + 30, upgradesY + 78, 12, (Color){190, 190, 190, 220});
+
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Press 1-5, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Press 1-9/J/G, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawMenuSettings(int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
-    
-    // Menu panel
-    int panelW = 400;
-    int panelH = 350;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
-    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
-    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
-    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
-    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_SETTINGS, screenW, screenH);
+    Rectangle closeRect = GetMenuCloseRect(MENU_SETTINGS, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
+    DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
     DrawText("SETTINGS", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -776,23 +782,16 @@ void DrawMenuSettings(int screenW, int screenH) {
 }
 
 void DrawSaveLoadMenu(int screenW, int screenH) {
-    // Dark overlay
-    DrawRectangle(0, 0, screenW, screenH, (Color){0, 0, 0, 180});
-    
-    // Menu panel
-    int panelW = 500;
-    int panelH = 400;
-    int panelX = (screenW - panelW) / 2;
-    int panelY = (screenH - panelH) / 2;
-    
-    // Modern panel design
-    DrawRectangle(panelX, panelY, panelW, panelH, (Color){40, 35, 30, 250});
-    DrawRectangle(panelX, panelY, panelW, 4, (Color){200, 150, 80, 255});
-    DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){150, 120, 80, 200});
-    Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
-    DrawRectangleRec(closeRect, (Color){80, 50, 50, 220});
-    DrawRectangleLines((int)closeRect.x, (int)closeRect.y, (int)closeRect.width, (int)closeRect.height, (Color){180, 100, 100, 220});
-    DrawText("X", (int)closeRect.x + 8, (int)closeRect.y + 4, 14, (Color){255, 220, 220, 255});
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_SAVE, screenW, screenH);
+    Rectangle closeRect = GetMenuCloseRect(MENU_SAVE, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
+    DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
     DrawText("SAVE & LOAD GAME", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
@@ -811,13 +810,9 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
     int slotSpacing = 50;
     
     for (int i = 1; i <= 5; i++) {
-        // Slot button background
         Rectangle slot = {(float)col1X, (float)slotY, (float)colWidth, 40};
-        DrawRectangleRounded(slot, 0.05f, 4, (Color){60, 55, 50, 200});
-        DrawRectangleRoundedLines(slot, 0.05f, 4, (Color){100, 90, 80, 150});
+        DrawMenuButton(slot, TextFormat("Slot %d", i), 14, CheckCollisionPointRec(mouse, slot) ? UI_BTN_HOVER : UI_BTN_NORMAL);
         
-        // Slot number and info
-        DrawText(TextFormat("Slot %d", i), col1X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
         DrawText("Click to save", col1X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
         
         slotY += slotSpacing;
@@ -829,13 +824,9 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
     
     slotY = contentY + 40;
     for (int i = 1; i <= 5; i++) {
-        // Slot button background
         Rectangle slot = {(float)col2X, (float)slotY, (float)colWidth, 40};
-        DrawRectangleRounded(slot, 0.05f, 4, (Color){60, 55, 50, 200});
-        DrawRectangleRoundedLines(slot, 0.05f, 4, (Color){100, 90, 80, 150});
+        DrawMenuButton(slot, TextFormat("Slot %d", i), 14, CheckCollisionPointRec(mouse, slot) ? UI_BTN_HOVER : UI_BTN_NORMAL);
         
-        // Slot number and info
-        DrawText(TextFormat("Slot %d", i), col2X + 10, slotY + 8, 14, (Color){200, 150, 80, 255});
         DrawText("Click to load", col2X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
         
         slotY += slotSpacing;
@@ -867,12 +858,15 @@ void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, 
 // AoE-style bottom HUD bar consolidating combat, research, and key info
 void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap, float stability, 
                        int militiaCount, int barbarianCount, int waveCount,
+                       const char *waveTypeText,
                        int advancedFarming, float farmingResearch, 
                        int metalworking, float metalResearch, 
                        int defense, float defenseResearch,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       int smelterUpgradeLevel, int workshopUpgradeLevel,
+                       int tavernUpgradeLevel, int barracksUpgradeLevel,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        bool rallyActive, bool defenseActive, int targetPriority,
                        Age age, int screenWidth, int screenHeight) {
@@ -936,6 +930,9 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
              smelterOutput, smelterBlocked ? " (blocked)" : "",
              workshopOutput, workshopBlocked ? " (blocked)" : ""),
              sectionX + 250, econY, 10, (Color){200, 170, 120, 225});
+    DrawText(TextFormat("Upgrades S:%d W:%d T:%d B:%d",
+             smelterUpgradeLevel, workshopUpgradeLevel, tavernUpgradeLevel, barracksUpgradeLevel),
+             sectionX + 560, econY, 10, (Color){200, 190, 140, 225});
 
     const char *policyName = "Balanced";
     if (workPolicy == WORK_POLICY_FOOD) policyName = "Food";
@@ -970,6 +967,7 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
         DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){255, 200, 80, 255});
         DrawText(waveBuf, sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){255, 200, 80, 255});
         DrawText("Wave", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+        DrawText(TextFormat("Type: %s", waveTypeText != NULL ? waveTypeText : "None"), sectionX + 16, econY, 10, (Color){230, 180, 120, 230});
     }
     
     sectionX += 240;
@@ -1004,4 +1002,23 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
             DrawText("Defense", researchX + researchSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
         }
     }
+}
+
+void DrawBalanceScenarioPanel(const char* title, const char* detail, Color statusColor, int passed, int total, int screenWidth, int screenHeight) {
+    if (title == NULL || detail == NULL) {
+        return;
+    }
+
+    int panelW = 430;
+    int panelH = 70;
+    int panelX = screenWidth - panelW - 18;
+    int panelY = 136;
+
+    DrawRectangleRounded((Rectangle){(float)panelX, (float)panelY, (float)panelW, (float)panelH}, 0.08f, 6, (Color){28, 28, 32, 220});
+    DrawRectangleRoundedLines((Rectangle){(float)panelX, (float)panelY, (float)panelW, (float)panelH}, 0.08f, 6, (Color){110, 105, 120, 180});
+    DrawRectangle(panelX + 10, panelY + 10, 8, panelH - 20, statusColor);
+
+    DrawText(title, panelX + 24, panelY + 10, 15, (Color){240, 240, 240, 255});
+    DrawText(TextFormat("Checkpoint score: %d/%d", passed, total), panelX + 24, panelY + 30, 12, (Color){180, 180, 190, 230});
+    DrawText(detail, panelX + 24, panelY + 46, 11, (Color){205, 205, 210, 230});
 }

@@ -8,6 +8,11 @@
 #define MAP_H 30
 #define UNIT_ATTACK_COOLDOWN 1.0f   // Seconds between attacks
 
+static WaveArchetype SelectWaveArchetype(const CombatSystem *combat, int age);
+static void GetWaveComposition(WaveArchetype archetype, int wave_size, int wave_index, int *raiders, int *brutes, int *warriors);
+static void ComputeSpawnPointForArchetype(WaveArchetype archetype, int wave_index, int spawn_idx, int wave_size, int *spawn_x, int *spawn_y);
+static void SpawnBarbarianVariant(CombatSystem *combat, int grid_x, int grid_y, UnitType forced_type);
+
 void InitializeCombatSystem(CombatSystem *combat) {
     combat->unit_count = 0;
     combat->barbarian_spawn_timer = BARBARIAN_SPAWN_INTERVAL;  // Initialize in seconds
@@ -24,10 +29,21 @@ void InitializeCombatSystem(CombatSystem *combat) {
     combat->defense_radius = 6.0f;
     combat->defense_active = false;
     combat->target_priority = 0;
+    combat->current_wave_archetype = WAVE_ARCHETYPE_NONE;
     
     for (int i = 0; i < MAX_UNITS; i++) {
         combat->units[i].alive = false;
         combat->units[i].hp = 0;
+    }
+}
+
+const char* GetWaveArchetypeName(WaveArchetype archetype) {
+    switch (archetype) {
+        case WAVE_ARCHETYPE_SWARM: return "Swarm";
+        case WAVE_ARCHETYPE_BALANCED: return "Balanced";
+        case WAVE_ARCHETYPE_BRUTE_HEAVY: return "Brute-heavy";
+        case WAVE_ARCHETYPE_RAIDER_HEAVY: return "Raider-heavy";
+        default: return "None";
     }
 }
 
@@ -58,6 +74,10 @@ void SpawnMilitia(CombatSystem *combat, int grid_x, int grid_y) {
 }
 
 void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y) {
+    SpawnBarbarianVariant(combat, grid_x, grid_y, UNIT_TYPE_BARBARIAN);
+}
+
+static void SpawnBarbarianVariant(CombatSystem *combat, int grid_x, int grid_y, UnitType forced_type) {
     if (combat->unit_count >= MAX_UNITS) return;
     
     int idx = combat->unit_count;
@@ -70,12 +90,20 @@ void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y) {
     unit->y = grid_y;
     unit->sub_x = (float)grid_x;
     unit->sub_y = (float)grid_y;
-    unit->target_x = 15.0f + (rand() % 10);  // Random patrol target
-    unit->target_y = 15.0f + (rand() % 10);
+    int target_seed_x = (grid_x * 3 + grid_y * 5 + idx * 7 + combat->wave_count * 11) % 11;
+    int target_seed_y = (grid_x * 5 + grid_y * 2 + idx * 11 + combat->wave_count * 3) % 11;
+    unit->target_x = 10.0f + (float)target_seed_x;
+    unit->target_y = 10.0f + (float)target_seed_y;
     unit->move_timer = 0.0f;
     unit->target_unit_idx = -1;
     unit->type = UNIT_TYPE_BARBARIAN;
-    if (variantRoll < 25) {
+    if (forced_type == UNIT_TYPE_BARBARIAN_RAIDER) {
+        unit->type = UNIT_TYPE_BARBARIAN_RAIDER;
+        max_hp = (int)(BARBARIAN_HEALTH * 0.75f * combat->difficulty_multiplier);
+    } else if (forced_type == UNIT_TYPE_BARBARIAN_BRUTE) {
+        unit->type = UNIT_TYPE_BARBARIAN_BRUTE;
+        max_hp = (int)(BARBARIAN_HEALTH * 1.6f * combat->difficulty_multiplier);
+    } else if (variantRoll < 25) {
         unit->type = UNIT_TYPE_BARBARIAN_RAIDER;
         max_hp = (int)(BARBARIAN_HEALTH * 0.75f * combat->difficulty_multiplier);
     } else if (variantRoll > 82) {
@@ -90,7 +118,6 @@ void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y) {
     
     combat->unit_count++;
     combat->barbarian_count++;
-    combat->wave_count++;
 }
 
 void KillUnit(CombatSystem *combat, int unit_idx) {
@@ -320,30 +347,37 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
     combat->barbarian_spawn_timer -= dt;
     
     if (combat->barbarian_spawn_timer <= 0) {
-        // Spawn wave of barbarians (more in later ages)
-        int wave_size = 1 + (age - 3) / 2;  // Medieval: 1, Classical: 1-2, etc
-        
+        int wave_index = combat->wave_count;
+        int wave_size = 1 + (age - 3) / 2;
+        if (combat->difficulty_multiplier > 2.0f) wave_size++;
+        if (combat->difficulty_multiplier > 2.8f) wave_size++;
+        if (wave_size < 1) wave_size = 1;
+        if (wave_size > 10) wave_size = 10;
+
+        WaveArchetype archetype = SelectWaveArchetype(combat, age);
+        combat->current_wave_archetype = archetype;
+
+        int raiders = 0, brutes = 0, warriors = 0;
+        GetWaveComposition(archetype, wave_size, wave_index, &raiders, &brutes, &warriors);
+
         for (int i = 0; i < wave_size; i++) {
-            // Spawn at random map edge
-            int edge = rand() % 4;
             int spawn_x = 0, spawn_y = 0;
-            
-            if (edge == 0) {
-                spawn_x = rand() % MAP_W;
-                spawn_y = 0;
-            } else if (edge == 1) {
-                spawn_x = rand() % MAP_W;
-                spawn_y = MAP_H - 1;
-            } else if (edge == 2) {
-                spawn_x = 0;
-                spawn_y = rand() % MAP_H;
-            } else {
-                spawn_x = MAP_W - 1;
-                spawn_y = rand() % MAP_H;
+            ComputeSpawnPointForArchetype(archetype, wave_index, i, wave_size, &spawn_x, &spawn_y);
+
+            UnitType forced_type = UNIT_TYPE_BARBARIAN;
+            if (raiders > 0) {
+                forced_type = UNIT_TYPE_BARBARIAN_RAIDER;
+                raiders--;
+            } else if (brutes > 0) {
+                forced_type = UNIT_TYPE_BARBARIAN_BRUTE;
+                brutes--;
+            } else if (warriors > 0) {
+                warriors--;
             }
-            
-            SpawnBarbarian(combat, spawn_x, spawn_y);
+
+            SpawnBarbarianVariant(combat, spawn_x, spawn_y, forced_type);
         }
+        combat->wave_count++;
         
         // Reset spawn timer (higher difficulty = faster waves)
         float spawn_interval = BARBARIAN_SPAWN_INTERVAL / combat->difficulty_multiplier;
@@ -354,4 +388,86 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
     }
     
     combat->combat_active = (combat->barbarian_count > 0 || combat->militia_count > 0);
+}
+
+static WaveArchetype SelectWaveArchetype(const CombatSystem *combat, int age) {
+    int phase = combat->wave_count / 3;
+    int difficulty_band = (combat->difficulty_multiplier >= 2.6f) ? 2 : (combat->difficulty_multiplier >= 1.8f ? 1 : 0);
+    int selector = (phase + age + difficulty_band) % 4;
+    if (selector == 0) return WAVE_ARCHETYPE_SWARM;
+    if (selector == 1) return WAVE_ARCHETYPE_BALANCED;
+    if (selector == 2) return WAVE_ARCHETYPE_BRUTE_HEAVY;
+    return WAVE_ARCHETYPE_RAIDER_HEAVY;
+}
+
+static void GetWaveComposition(WaveArchetype archetype, int wave_size, int wave_index, int *raiders, int *brutes, int *warriors) {
+    float raider_ratio = 0.25f;
+    float brute_ratio = 0.18f;
+    switch (archetype) {
+        case WAVE_ARCHETYPE_SWARM:
+            raider_ratio = 0.45f;
+            brute_ratio = 0.08f;
+            break;
+        case WAVE_ARCHETYPE_BALANCED:
+            raider_ratio = 0.30f;
+            brute_ratio = 0.22f;
+            break;
+        case WAVE_ARCHETYPE_BRUTE_HEAVY:
+            raider_ratio = 0.18f;
+            brute_ratio = 0.48f;
+            break;
+        case WAVE_ARCHETYPE_RAIDER_HEAVY:
+            raider_ratio = 0.58f;
+            brute_ratio = 0.14f;
+            break;
+        default:
+            break;
+    }
+
+    int local_raiders = (int)(wave_size * raider_ratio);
+    int local_brutes = (int)(wave_size * brute_ratio);
+    int local_warriors = wave_size - local_raiders - local_brutes;
+    if (wave_index < 2 && local_brutes > 0) {
+        local_warriors += local_brutes;
+        local_brutes = 0;
+    }
+    if (local_warriors < 0) local_warriors = 0;
+
+    *raiders = local_raiders;
+    *brutes = local_brutes;
+    *warriors = local_warriors;
+}
+
+static void ComputeSpawnPointForArchetype(WaveArchetype archetype, int wave_index, int spawn_idx, int wave_size, int *spawn_x, int *spawn_y) {
+    int edge = (wave_index + spawn_idx) % 4;
+    int offset_seed = (wave_index * 11 + spawn_idx * 7 + 3) % MAP_W;
+
+    if (archetype == WAVE_ARCHETYPE_SWARM) {
+        edge = wave_index % 4;
+        int center = (wave_index * 5 + 9) % MAP_W;
+        int spread = spawn_idx - (wave_size / 2);
+        offset_seed = center + spread * 2;
+    } else if (archetype == WAVE_ARCHETYPE_RAIDER_HEAVY) {
+        edge = (wave_index + spawn_idx * 2) % 4;
+        offset_seed = (wave_index * 13 + spawn_idx * 11) % MAP_W;
+    } else if (archetype == WAVE_ARCHETYPE_BRUTE_HEAVY) {
+        edge = (wave_index / 2) % 4;
+        int staging = (wave_index * 7 + 4) % MAP_W;
+        offset_seed = staging + (spawn_idx / 2) * 3;
+    }
+    while (offset_seed < 0) offset_seed += MAP_W;
+
+    if (edge == 0) {
+        *spawn_x = offset_seed % MAP_W;
+        *spawn_y = 0;
+    } else if (edge == 1) {
+        *spawn_x = offset_seed % MAP_W;
+        *spawn_y = MAP_H - 1;
+    } else if (edge == 2) {
+        *spawn_x = 0;
+        *spawn_y = offset_seed % MAP_H;
+    } else {
+        *spawn_x = MAP_W - 1;
+        *spawn_y = offset_seed % MAP_H;
+    }
 }

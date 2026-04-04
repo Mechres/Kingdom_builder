@@ -74,16 +74,20 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
 void DrawStatusMessage(const char* msg);
 void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight);
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth);
+void DrawBalanceScenarioPanel(const char* title, const char* detail, Color statusColor, int passed, int total, int screenWidth, int screenHeight);
 
 // AoE-style HUD bar
 void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap, float stability, 
                        int militiaCount, int barbarianCount, int waveCount,
+                       const char *waveTypeText,
                        int advancedFarming, float farmingResearch, 
                        int metalworking, float metalResearch, 
                        int defense, float defenseResearch,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       int smelterUpgradeLevel, int workshopUpgradeLevel,
+                       int tavernUpgradeLevel, int barracksUpgradeLevel,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        bool rallyActive, bool defenseActive, int targetPriority,
                        Age age, int screenWidth, int screenHeight);
@@ -95,13 +99,17 @@ void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int scre
 void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, int screenWidth, int screenHeight);
 
 // Menu system
-void DrawDifficultyMenu(int screenW, int screenH);
+void DrawDifficultyMenu(int legacyPoints, const char *perkSummary, int screenW, int screenH);
 void DrawMainMenu(int screenW, int screenH);
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH);
-void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills, Age currentAge, int screenW, int screenH);
+void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills,
+                      int smelterUpgradeLevel, int workshopUpgradeLevel, int tavernUpgradeLevel, int barracksUpgradeLevel,
+                      Age currentAge, int screenW, int screenH);
 void DrawMenuSettings(int screenW, int screenH);
 void DrawSaveLoadMenu(int screenW, int screenH);
 MenuState HandleMenuInput(MenuState currentMenu);
+Rectangle GetMenuPanelRect(MenuState menu, int screenW, int screenH);
+Rectangle GetMenuCloseRect(MenuState menu, int screenW, int screenH);
 
 // Initialize UI system
 void InitializeUI(void);

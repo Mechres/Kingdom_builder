@@ -5,6 +5,7 @@
 #include "audio.h"
 #include "save.h"
 #include "combat.h"
+#include "meta.h"
 #include "config.h"
 #include "balance.h"
 #include <math.h>
@@ -15,6 +16,155 @@
 
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
+
+typedef enum {
+    OBJECTIVE_METRIC_GOODS = 0,
+    OBJECTIVE_METRIC_STABILITY = 1,
+    OBJECTIVE_METRIC_MILITIA = 2,
+    OBJECTIVE_METRIC_METAL = 3
+} ObjectiveMetric;
+
+typedef struct {
+    const char *title;
+    ObjectiveMetric metric;
+    int target;
+    int rewardGoods;
+    int rewardMetal;
+    float rewardStability;
+} ObjectiveChainStep;
+
+typedef struct {
+    const char *name;
+    ObjectiveChainStep steps[3];
+    int stepCount;
+} ObjectiveChainDefinition;
+
+typedef struct {
+    const char *name;
+    int checkpointSec;
+    int minVillagers;
+    int minFood;
+    int minGatherers;
+    float minStability;
+    Age expectedAge;
+} BalanceScenarioDef;
+
+typedef struct {
+    bool evaluated;
+    bool passed;
+    int passedMetrics;
+    int totalMetrics;
+} BalanceScenarioResult;
+
+#define OBJECTIVE_CHAIN_COUNT 2
+
+static const ObjectiveChainDefinition kObjectiveChains[OBJECTIVE_CHAIN_COUNT] = {
+    {
+        .name = "Trade League",
+        .steps = {
+            {.title = "Stock Goods", .metric = OBJECTIVE_METRIC_GOODS, .target = 30, .rewardGoods = 6, .rewardMetal = 0, .rewardStability = 0.0f},
+            {.title = "Smelt Metal", .metric = OBJECTIVE_METRIC_METAL, .target = 35, .rewardGoods = 4, .rewardMetal = 0, .rewardStability = 4.0f},
+            {.title = "Civic Confidence", .metric = OBJECTIVE_METRIC_STABILITY, .target = 78, .rewardGoods = 12, .rewardMetal = 0, .rewardStability = 0.0f}
+        },
+        .stepCount = 3
+    },
+    {
+        .name = "Iron Vanguard",
+        .steps = {
+            {.title = "Raise Militia", .metric = OBJECTIVE_METRIC_MILITIA, .target = 10, .rewardGoods = 0, .rewardMetal = 8, .rewardStability = 0.0f},
+            {.title = "Armory Stockpile", .metric = OBJECTIVE_METRIC_METAL, .target = 55, .rewardGoods = 2, .rewardMetal = 6, .rewardStability = 0.0f},
+            {.title = "War Readiness", .metric = OBJECTIVE_METRIC_STABILITY, .target = 72, .rewardGoods = 8, .rewardMetal = 4, .rewardStability = 6.0f}
+        },
+        .stepCount = 3
+    }
+};
+
+static int GetObjectiveMetricValue(ObjectiveMetric metric, int goods, float stability, int metal, const CombatSystem *combat) {
+    switch (metric) {
+        case OBJECTIVE_METRIC_GOODS:
+            return goods;
+        case OBJECTIVE_METRIC_STABILITY:
+            return stability >= 0.0f ? (int)stability : 0;
+        case OBJECTIVE_METRIC_MILITIA:
+            return combat->militia_count;
+        case OBJECTIVE_METRIC_METAL:
+            return metal;
+        default:
+            return 0;
+    }
+}
+
+static void StartRunWithMeta(MetaProgressData *meta, int *food, int *wood, int *stone, int *metal, bool campfires[MAP_W][MAP_H], bool forceCampfire, char *statusMessage, size_t statusSize) {
+    meta->runsStarted++;
+    bool metaCampfire = false;
+    ApplyMetaStarterPerks(meta, food, wood, stone, metal, &metaCampfire);
+    if (metaCampfire || forceCampfire) {
+        campfires[EASY_MODE_START_CAMPFIRE_X][EASY_MODE_START_CAMPFIRE_Y] = true;
+    }
+    SaveMetaProgress(meta);
+    snprintf(statusMessage, statusSize, "Run started | Legacy %d LP | Starter perks active", meta->legacyPoints);
+}
+
+static void EmitTileFeedback(FloatingTextSystem *floatingTexts, ParticleSystem *particles, int gx, int gy, const char *text, Color textColor, Color particleColor, int particleCount, float particleSpeed) {
+    EmitFloatingText(floatingTexts, (float)gx, (float)gy, text, textColor);
+    float worldX = (gx - gy) * (TILE_W * 0.5f);
+    float worldY = (gx + gy) * (TILE_H * 0.5f);
+    EmitParticles(particles, worldX, worldY, particleCount, particleColor, particleSpeed);
+}
+
+static void EmitCenterFeedback(FloatingTextSystem *floatingTexts, ParticleSystem *particles, const char *text, Color textColor, Color particleColor) {
+    const int fx = MAP_W / 2;
+    const int fy = MAP_H / 2;
+    EmitTileFeedback(floatingTexts, particles, fx, fy, text, textColor, particleColor, 8, 1.0f);
+}
+
+static const BalanceScenarioDef kBalanceScenarios[BALANCE_SCENARIO_COUNT] = {
+    {"Early Settlement", BALANCE_EARLY_CHECK_SEC, BALANCE_EARLY_MIN_VILLAGERS, BALANCE_EARLY_MIN_FOOD, BALANCE_EARLY_MIN_GATHERERS, BALANCE_EARLY_MIN_STABILITY, (Age)BALANCE_EARLY_EXPECTED_AGE},
+    {"Mid Expansion", BALANCE_MID_CHECK_SEC, BALANCE_MID_MIN_VILLAGERS, BALANCE_MID_MIN_FOOD, BALANCE_MID_MIN_GATHERERS, BALANCE_MID_MIN_STABILITY, (Age)BALANCE_MID_EXPECTED_AGE},
+    {"Late Pressure", BALANCE_LATE_CHECK_SEC, BALANCE_LATE_MIN_VILLAGERS, BALANCE_LATE_MIN_FOOD, BALANCE_LATE_MIN_GATHERERS, BALANCE_LATE_MIN_STABILITY, (Age)BALANCE_LATE_EXPECTED_AGE}
+};
+
+static const char* GetAgeName(Age age) {
+    switch (age) {
+        case AGE_STONE: return "Stone";
+        case AGE_BRONZE: return "Bronze";
+        case AGE_IRON: return "Iron";
+        case AGE_MEDIEVAL: return "Medieval";
+        default: return "Unknown";
+    }
+}
+
+static int CountScenarioMetricsMet(const BalanceScenarioDef *scenario, int villagerCount, int food, int gathererCount, float stability, Age age) {
+    int passed = 0;
+    if (villagerCount >= scenario->minVillagers) passed++;
+    if (food >= scenario->minFood) passed++;
+    if (gathererCount >= scenario->minGatherers) passed++;
+    if (stability >= scenario->minStability) passed++;
+    if (age >= scenario->expectedAge) passed++;
+    return passed;
+}
+
+static const Color TILE_BASE = {208, 192, 164, 255};
+static const Color TILE_BORDER = {144, 122, 94, 255};
+static const Color TILE_HOVER = {228, 210, 176, 255};
+static const Color TILE_FOREST = {128, 154, 106, 255};
+static const Color TILE_FERTILE = {158, 182, 122, 255};
+static const Color TILE_ORE = {132, 134, 152, 255};
+static const Color TILE_BUILD_GATHERER = {180, 204, 148, 255};
+static const Color TILE_BUILD_CAMPFIRE = {214, 168, 116, 255};
+static const Color TILE_BUILD_MINE = {168, 170, 182, 255};
+static const Color TILE_BUILD_WORKSHOP = {210, 186, 124, 255};
+static const Color TILE_BUILD_SMELTER = {176, 136, 98, 255};
+static const Color TILE_BUILD_TAVERN = {180, 118, 94, 255};
+static const Color TILE_BUILD_BARRACKS = {158, 98, 96, 255};
+static const Color TILE_BUILD_MONUMENT = {224, 196, 142, 255};
+static const Color TILE_ROAD = {194, 176, 152, 255};
+static const Color PREVIEW_VALID_FILL = {114, 168, 110, 96};
+static const Color PREVIEW_VALID_BORDER = {74, 122, 74, 208};
+static const Color PREVIEW_WARNING_FILL = {202, 152, 86, 98};
+static const Color PREVIEW_WARNING_BORDER = {146, 96, 42, 212};
+static const Color PREVIEW_INVALID_FILL = {184, 86, 84, 100};
+static const Color PREVIEW_INVALID_BORDER = {130, 54, 52, 214};
 
 int main(void) {
     SetConfigFlags(FLAG_VSYNC_HINT);  // Enable vsync
@@ -31,6 +181,8 @@ int main(void) {
     // Initialize combat system
     CombatSystem combat = {0};
     InitializeCombatSystem(&combat);
+    MetaProgressData metaProgress = {0};
+    LoadMetaProgress(&metaProgress);
 
     bool huts[MAP_W][MAP_H] = {0};
     bool gatherers[MAP_W][MAP_H] = {0};
@@ -43,6 +195,8 @@ int main(void) {
     bool barracks[MAP_W][MAP_H] = {0};
     bool monuments[MAP_W][MAP_H] = {0};
     bool forests[MAP_W][MAP_H] = {0};  // Forest tiles boost food production
+    bool orePatches[MAP_W][MAP_H] = {0};
+    bool fertileLands[MAP_W][MAP_H] = {0};
     
     // Initialize forests procedurally using balance constants
     srand(12345);  // Deterministic forests for consistency
@@ -54,6 +208,32 @@ int main(void) {
                 if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
                     if ((rand() % 100) < FOREST_DENSITY) {  // Use balance.h constant for density
                         forests[fx][fy] = true;
+                    }
+                }
+            }
+        }
+    }
+    for (int cluster = 0; cluster < 3; cluster++) {
+        int centerX = 4 + (rand() % 22);
+        int centerY = 4 + (rand() % 22);
+        for (int fy = centerY - 2; fy <= centerY + 2; fy++) {
+            for (int fx = centerX - 2; fx <= centerX + 2; fx++) {
+                if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
+                    if ((rand() % 100) < 28) {
+                        fertileLands[fx][fy] = true;
+                    }
+                }
+            }
+        }
+    }
+    for (int cluster = 0; cluster < 3; cluster++) {
+        int centerX = 4 + (rand() % 22);
+        int centerY = 4 + (rand() % 22);
+        for (int fy = centerY - 2; fy <= centerY + 2; fy++) {
+            for (int fx = centerX - 2; fx <= centerX + 2; fx++) {
+                if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
+                    if ((rand() % 100) < 30) {
+                        orePatches[fx][fy] = true;
                     }
                 }
             }
@@ -80,14 +260,22 @@ int main(void) {
     int barracksOutput = 0;
     int monumentProgress = 0;
     bool hasCoronation = false;
-    int objectiveType = 0; // 0=goods, 1=stability, 2=militia
-    int objectiveTarget = 30;
-    int objectiveRewardGoods = 6;
-    bool objectiveComplete = false;
+    int objectiveChainIndex = 0;
+    int objectiveStepIndex = 0;
+    bool objectiveStepComplete = false;
+    bool objectiveChainFinished = false;
+    bool rewardedBronzeAge = false;
+    bool rewardedIronAge = false;
+    bool rewardedMedievalAge = false;
+    bool rewardedVictory = false;
     float eventFoodMult = 1.0f;
     float eventOreMult = 1.0f;
     float eventStabilityDelta = 0.0f;
     float eventEffectTimer = 0.0f;
+    int elapsedSeconds = 0;
+    bool showBalanceDebug = false;
+    int activeScenarioIndex = 0;
+    BalanceScenarioResult scenarioResults[BALANCE_SCENARIO_COUNT] = {0};
     int tickCount = 0;
     float tickAccumulator = 0.0f;
     float seasonTimer = 0.0f;
@@ -101,11 +289,20 @@ int main(void) {
     int defense = 0;
     int logistics = 0;
     int commandDrills = 0;
+    int smelterUpgradeLevel = 1;
+    int workshopUpgradeLevel = 1;
+    int tavernUpgradeLevel = 1;
+    int barracksUpgradeLevel = 1;
     float farmingResearch = 0.0f;    // Progress 0-100
     float metalResearch = 0.0f;
     float defenseResearch = 0.0f;
     float logisticsResearch = 0.0f;
     float commandResearch = 0.0f;
+    bool farmingMidNotified = false;
+    bool metalMidNotified = false;
+    bool defenseMidNotified = false;
+    bool logisticsMidNotified = false;
+    bool commandMidNotified = false;
     const float RESEARCH_COST = 500.0f;  // Metal cost for research per 10 seconds
     
     char statusMessage[96] = "Press ESC to open menu system. (Ctrl+Q to quit)";
@@ -129,7 +326,9 @@ int main(void) {
     VillagerWorkPolicy workPolicy = WORK_POLICY_BALANCED;
     bool emergencyFoodPolicy = false;
     int onboardingStep = 0;
-    bool onboardingDismissed = false;
+    int guidedOnboardingStep = 0;
+    bool guidedOnboardingActive = true;
+    bool onboardingSuppressed = false;
     DragPlacementState dragState = {0};
     InitializeDragPlacement(&dragState);
     GameSettings settings = {0};
@@ -164,22 +363,32 @@ int main(void) {
                 gameDifficulty = DIFFICULTY_EASY;
                 difficultyModifier = DIFFICULTY_EASY_MODIFIER;
                 currentMenu = MENU_NONE;
-                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: EASY - Game is more forgiving. Starting campfire provided!");
+                StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, true, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
-                // Easy mode: Place a starting campfire at center of map for comfort
-                campfires[EASY_MODE_START_CAMPFIRE_X][EASY_MODE_START_CAMPFIRE_Y] = true;
+                rewardedBronzeAge = false;
+                rewardedIronAge = false;
+                rewardedMedievalAge = false;
+                rewardedVictory = false;
             } else if (IsKeyPressed(KEY_TWO)) {
                 gameDifficulty = DIFFICULTY_NORMAL;
                 difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
                 currentMenu = MENU_NONE;
-                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: NORMAL - Balanced challenge");
+                StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
+                rewardedBronzeAge = false;
+                rewardedIronAge = false;
+                rewardedMedievalAge = false;
+                rewardedVictory = false;
             } else if (IsKeyPressed(KEY_THREE)) {
                 gameDifficulty = DIFFICULTY_HARD;
                 difficultyModifier = DIFFICULTY_HARD_MODIFIER;
                 currentMenu = MENU_NONE;
-                snprintf(statusMessage, sizeof(statusMessage), "Difficulty: HARD - Intense challenge");
+                StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
+                rewardedBronzeAge = false;
+                rewardedIronAge = false;
+                rewardedMedievalAge = false;
+                rewardedVictory = false;
             } else if (IsKeyPressed(KEY_ZERO)) {
                 // DEV MODE - TODO: REMOVE BEFORE RELEASE
                 gameDifficulty = DIFFICULTY_NORMAL;
@@ -212,21 +421,32 @@ int main(void) {
                     gameDifficulty = DIFFICULTY_EASY;
                     difficultyModifier = DIFFICULTY_EASY_MODIFIER;
                     currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: EASY - Game is more forgiving. Starting campfire provided!");
+                    StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, true, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
-                    campfires[EASY_MODE_START_CAMPFIRE_X][EASY_MODE_START_CAMPFIRE_Y] = true;
+                    rewardedBronzeAge = false;
+                    rewardedIronAge = false;
+                    rewardedMedievalAge = false;
+                    rewardedVictory = false;
                 } else if (CheckCollisionPointRec(menuMouse, normalRect)) {
                     gameDifficulty = DIFFICULTY_NORMAL;
                     difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
                     currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: NORMAL - Balanced challenge");
+                    StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
+                    rewardedBronzeAge = false;
+                    rewardedIronAge = false;
+                    rewardedMedievalAge = false;
+                    rewardedVictory = false;
                 } else if (CheckCollisionPointRec(menuMouse, hardRect)) {
                     gameDifficulty = DIFFICULTY_HARD;
                     difficultyModifier = DIFFICULTY_HARD_MODIFIER;
                     currentMenu = MENU_NONE;
-                    snprintf(statusMessage, sizeof(statusMessage), "Difficulty: HARD - Intense challenge");
+                    StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
+                    rewardedBronzeAge = false;
+                    rewardedIronAge = false;
+                    rewardedMedievalAge = false;
+                    rewardedVictory = false;
                 } else if (CheckCollisionPointRec(menuMouse, devRect)) {
                     gameDifficulty = DIFFICULTY_NORMAL;
                     difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
@@ -355,19 +575,19 @@ int main(void) {
                 snprintf(tileTip, sizeof(tileTip), "Mine: +2 metal/tick");
             } else if (taverns[hoverGx][hoverGy]) {
                 showTileTip = true;
-                snprintf(tileTip, sizeof(tileTip), "Tavern: converts food to stability");
+                snprintf(tileTip, sizeof(tileTip), "Tavern L%d: converts food to stability", tavernUpgradeLevel);
             } else if (smelters[hoverGx][hoverGy]) {
                 showTileTip = true;
-                snprintf(tileTip, sizeof(tileTip), "Smelter: ore + wood -> metal");
+                snprintf(tileTip, sizeof(tileTip), "Smelter L%d: ore + wood -> metal", smelterUpgradeLevel);
             } else if (barracks[hoverGx][hoverGy]) {
                 showTileTip = true;
-                snprintf(tileTip, sizeof(tileTip), "Barracks: trains militia over time");
+                snprintf(tileTip, sizeof(tileTip), "Barracks L%d: trains militia over time", barracksUpgradeLevel);
             } else if (monuments[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Monument: progress Coronation with goods");
             } else if (workshops[hoverGx][hoverGy]) {
                 showTileTip = true;
-                snprintf(tileTip, sizeof(tileTip), "Workshop: +stability, consumes metal");
+                snprintf(tileTip, sizeof(tileTip), "Workshop L%d: consumes metal into goods", workshopUpgradeLevel);
             } else if (hoverRule == PLACE_BLOCKED_VILLAGER) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Blocked: villager on tile");
@@ -438,6 +658,7 @@ int main(void) {
                         stone -= HUT_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Hut Built", (Color){140, 240, 140, 255}, (Color){140, 230, 150, 220}, 7, 0.9f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-4 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-2 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built hut: -%d wood, -%d stone", HUT_WOOD_COST, HUT_STONE_COST);
@@ -453,6 +674,7 @@ int main(void) {
                         stone -= GATHERER_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Gatherer Built", (Color){140, 240, 140, 255}, (Color){140, 220, 140, 220}, 7, 0.9f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-4 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-2 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built gatherer hut: -%d wood, -%d stone", GATHERER_WOOD_COST, GATHERER_STONE_COST);
@@ -468,6 +690,7 @@ int main(void) {
                         stone -= CAMPFIRE_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Campfire Built", (Color){255, 220, 150, 255}, (Color){250, 160, 90, 220}, 8, 1.0f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-3 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-1 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built campfire: -%d wood, -%d stone", CAMPFIRE_WOOD_COST, CAMPFIRE_STONE_COST);
@@ -482,6 +705,7 @@ int main(void) {
                         wood -= ROAD_WOOD_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Road Built", (Color){210, 220, 230, 255}, (Color){180, 190, 210, 190}, 4, 0.65f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-1 Wood", RED);
                         snprintf(statusMessage, sizeof(statusMessage), "Built road: -%d wood", ROAD_WOOD_COST);
                         statusTimer = 1.7f;
@@ -499,6 +723,7 @@ int main(void) {
                         stone -= MINE_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Mine Built", (Color){180, 210, 255, 255}, (Color){160, 180, 235, 220}, 8, 1.0f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built mine: -%d wood, -%d stone", MINE_WOOD_COST, MINE_STONE_COST);
@@ -518,6 +743,7 @@ int main(void) {
                         metal -= WORKSHOP_METAL_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Workshop Built", (Color){230, 210, 140, 255}, (Color){230, 180, 90, 220}, 8, 1.0f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-2 Metal", (Color){200, 200, 100, 255});
@@ -537,6 +763,7 @@ int main(void) {
                         stone -= TAVERN_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Tavern Built", (Color){230, 190, 160, 255}, (Color){210, 130, 100, 220}, 8, 1.0f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-5 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-3 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built tavern: boosts stability over time");
@@ -555,6 +782,7 @@ int main(void) {
                         stone -= SMELTER_STONE_COST;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Smelter Built", (Color){255, 190, 130, 255}, (Color){255, 130, 70, 230}, 9, 1.05f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-6 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-6 Stone", (Color){200, 150, 100, 255});
                         snprintf(statusMessage, sizeof(statusMessage), "Built smelter: converts ore into metal");
@@ -574,6 +802,7 @@ int main(void) {
                         metal -= 2;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Barracks Built", (Color){230, 170, 170, 255}, (Color){220, 90, 90, 230}, 9, 1.05f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-8 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-4 Stone", (Color){200, 150, 100, 255});
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-2 Metal", (Color){200, 200, 100, 255});
@@ -594,6 +823,7 @@ int main(void) {
                         metal -= 10;
                         PlayBuildSound();
                         RegisterPlacementAnim(&placementAnims, gx, gy);
+                        EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Monument Raised!", (Color){255, 230, 140, 255}, (Color){255, 210, 100, 245}, 12, 1.2f);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy, "-50 Wood", RED);
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 0.5f, "-50 Stone", (Color){200, 150, 100, 255});
                         EmitFloatingText(&floatingTexts, (float)gx, (float)gy - 1.0f, "-10 Metal", (Color){200, 200, 100, 255});
@@ -605,14 +835,21 @@ int main(void) {
                         statusTimer = 2.0f;
                     }
                 }
+            } else if (placeRule == PLACE_BLOCKED_BUILDING) {
                 snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: tile already occupied");
                 statusTimer = 1.7f;
+                PlayErrorSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Blocked", (Color){255, 140, 140, 255}, (Color){210, 90, 90, 210}, 5, 0.7f);
             } else if (placeRule == PLACE_BLOCKED_VILLAGER) {
                 snprintf(statusMessage, sizeof(statusMessage), "Cannot build here: villager in the way");
                 statusTimer = 1.7f;
+                PlayErrorSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Villager Blocking", (Color){255, 160, 140, 255}, (Color){220, 120, 100, 210}, 5, 0.7f);
             } else if (placeRule == PLACE_CAMPFIRE_TOO_CLOSE) {
                 snprintf(statusMessage, sizeof(statusMessage), "Cannot build campfire: too close to another campfire");
                 statusTimer = 1.7f;
+                PlayErrorSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Too Close", (Color){255, 170, 130, 255}, (Color){230, 120, 80, 210}, 5, 0.7f);
             }
         }
         if (!showAgeUpScreen && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && currentMenu == MENU_NONE) {
@@ -621,58 +858,68 @@ int main(void) {
             if (huts[gx][gy]) {
                 huts[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Hut Removed", (Color){255, 180, 180, 255}, (Color){180, 180, 180, 200}, 6, 0.8f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed hut");
                 statusTimer = 2.0f;
             } else if (gatherers[gx][gy]) {
                 gatherers[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Gatherer Removed", (Color){255, 180, 180, 255}, (Color){180, 180, 180, 200}, 6, 0.8f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed gatherer hut");
                 statusTimer = 2.0f;
             } else if (campfires[gx][gy]) {
                 campfires[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Campfire Removed", (Color){255, 190, 160, 255}, (Color){190, 180, 180, 200}, 6, 0.8f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed campfire");
                 statusTimer = 2.0f;
             } else if (roads[gx][gy]) {
                 roads[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Road Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 4, 0.7f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed road");
                 statusTimer = 1.7f;
             } else if (mines[gx][gy]) {
                 mines[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Mine Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 5, 0.75f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed mine");
                 statusTimer = 1.7f;
             } else if (workshops[gx][gy]) {
                 workshops[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Workshop Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 5, 0.75f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed workshop");
                 statusTimer = 1.7f;
             } else if (taverns[gx][gy]) {
                 taverns[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Tavern Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 5, 0.75f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed tavern");
                 statusTimer = 1.7f;
             } else if (smelters[gx][gy]) {
                 smelters[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Smelter Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 5, 0.75f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed smelter");
                 statusTimer = 1.7f;
             } else if (barracks[gx][gy]) {
                 barracks[gx][gy] = false;
                 PlayRemoveSound();
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Barracks Removed", (Color){240, 200, 200, 255}, (Color){185, 185, 185, 190}, 6, 0.8f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed barracks");
                 statusTimer = 1.7f;
             } else if (monuments[gx][gy]) {
                 monuments[gx][gy] = false;
                 PlayRemoveSound();
                 hasWon = false;
+                EmitTileFeedback(&floatingTexts, &particles, gx, gy, "Monument Removed", (Color){255, 170, 170, 255}, (Color){200, 170, 170, 210}, 7, 0.85f);
                 snprintf(statusMessage, sizeof(statusMessage), "Removed monument");
                 statusTimer = 1.7f;
             }
         }
 
-        if (!showAgeUpScreen && canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!showAgeUpScreen && currentMenu == MENU_NONE && canAdvance && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Rectangle advanceBtn = {SCREEN_WIDTH - 280, SCREEN_HEIGHT - 80, 260, 60};
             if (CheckCollisionPointRec(mouse, advanceBtn)) {
                 if (currentAge == AGE_STONE) {
@@ -715,6 +962,31 @@ int main(void) {
             statusTimer = 2.4f;
         }
 
+        if (currentAge >= AGE_BRONZE && !rewardedBronzeAge) {
+            char lpMsg[96] = "";
+            AddLegacyPoints(&metaProgress, 2, "Bronze Age reached", lpMsg, sizeof(lpMsg));
+            rewardedBronzeAge = true;
+            SaveMetaProgress(&metaProgress);
+            snprintf(statusMessage, sizeof(statusMessage), "%s", lpMsg);
+            statusTimer = 2.5f;
+        }
+        if (currentAge >= AGE_IRON && !rewardedIronAge) {
+            char lpMsg[96] = "";
+            AddLegacyPoints(&metaProgress, 3, "Iron Age reached", lpMsg, sizeof(lpMsg));
+            rewardedIronAge = true;
+            SaveMetaProgress(&metaProgress);
+            snprintf(statusMessage, sizeof(statusMessage), "%s", lpMsg);
+            statusTimer = 2.5f;
+        }
+        if (currentAge >= AGE_MEDIEVAL && !rewardedMedievalAge) {
+            char lpMsg[96] = "";
+            AddLegacyPoints(&metaProgress, 4, "Medieval Age reached", lpMsg, sizeof(lpMsg));
+            rewardedMedievalAge = true;
+            SaveMetaProgress(&metaProgress);
+            snprintf(statusMessage, sizeof(statusMessage), "%s", lpMsg);
+            statusTimer = 2.5f;
+        }
+
         // Menu system: ESC key opens/closes menu
         if (!showAgeUpScreen && IsKeyPressed(KEY_ESCAPE)) {
             if (currentMenu == MENU_NONE) {
@@ -735,17 +1007,17 @@ int main(void) {
         }
         
         if (currentMenu == MENU_MAIN && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-            int panelW = 420;
-            int panelH = 340;
-            int panelX = (SCREEN_WIDTH - panelW) / 2;
-            int panelY = (SCREEN_HEIGHT - panelH) / 2;
-            Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
+            Rectangle panelRect = GetMenuPanelRect(MENU_MAIN, SCREEN_WIDTH, SCREEN_HEIGHT);
+            Rectangle closeRect = GetMenuCloseRect(MENU_MAIN, SCREEN_WIDTH, SCREEN_HEIGHT);
+            int panelX = (int)panelRect.x;
+            int panelY = (int)panelRect.y;
+            int panelW = (int)panelRect.width;
             int optionY = panelY + 70;
             int optionSpacing = 60;
-            Rectangle saveRect = {(float)(panelX + 20), (float)(optionY - 6), (float)(panelW - 40), 44.0f};
-            Rectangle settingsRect = {(float)(panelX + 20), (float)(optionY + optionSpacing - 6), (float)(panelW - 40), 44.0f};
-            Rectangle resumeRect = {(float)(panelX + 20), (float)(optionY + optionSpacing * 2 - 6), (float)(panelW - 40), 44.0f};
-            if (!CheckCollisionPointRec(mouse, panelRect)) {
+            Rectangle saveRect = {(float)(panelX + 22), (float)(optionY - 8), (float)(panelW - 64), 42.0f};
+            Rectangle settingsRect = {(float)(panelX + 22), (float)(optionY + optionSpacing - 8), (float)(panelW - 64), 42.0f};
+            Rectangle resumeRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 2 - 8), (float)(panelW - 64), 42.0f};
+            if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                 currentMenu = MENU_NONE;
             } else if (CheckCollisionPointRec(mouse, saveRect)) {
                 currentMenu = MENU_SAVE;
@@ -756,45 +1028,159 @@ int main(void) {
             }
         }
         
+        BuildingCounts counts = CountAllBuildings(
+            huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments
+        );
+        int hutCount = counts.huts;
+        int gathererCount = counts.gatherers;
+        int campfireCount = counts.campfires;
+        int roadCount = counts.roads;
+        int mineCount = counts.mines;
+        int workshopCount = counts.workshops;
+        int smelterCount = counts.smelters;
+        int tavernCount = counts.taverns;
+        int barracksCount = counts.barracks;
+        int monumentCount = counts.monuments;
+        
+        int population = hutCount * 2;
+        int storageCap = 40 + hutCount * 5 + campfireCount * 30;
+        bool hasGatherer = (gathererCount > 0);
+        bool hasMine = (mineCount > 0);
+        bool hasWorkshop = (workshopCount > 0);
+        bool hasBarracks = (barracksCount > 0);
+        bool hasMilitia = (combat.militia_count > 0);
+
         // Handle research activation from RESEARCH menu (1-3 keys)
         if (currentMenu == MENU_RESEARCH) {
             if (IsKeyPressed(KEY_ONE) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
                 advancedFarming = 1;
+                farmingMidNotified = false;
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Advanced Farming research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Advanced Farming", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_TWO) && currentAge >= AGE_BRONZE && metalworking == 0) {
                 metalworking = 1;
+                metalMidNotified = false;
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Metalworking research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Metalworking", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_THREE) && currentAge >= AGE_MEDIEVAL && defense == 0) {
                 defense = 1;
+                defenseMidNotified = false;
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Defense", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_FOUR) && currentAge >= AGE_IRON && logistics == 0) {
                 logistics = 1;
+                logisticsMidNotified = false;
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Logistics research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Logistics", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_FIVE) && currentAge >= AGE_MEDIEVAL && commandDrills == 0) {
                 commandDrills = 1;
+                commandMidNotified = false;
                 currentMenu = MENU_NONE;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Command Drills research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Command Drills", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
+            }
+            if (IsKeyPressed(KEY_SIX) && currentAge >= AGE_MEDIEVAL && commandDrills == 2) {
+                commandDrills = 3;
+                commandMidNotified = false;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Elite Command research");
+                statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Elite Command", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
+            }
+            if (IsKeyPressed(KEY_SEVEN) && currentAge >= AGE_IRON && logistics == 2) {
+                logistics = 3;
+                logisticsMidNotified = false;
+                currentMenu = MENU_NONE;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Trade Network research");
+                statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Trade Network", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
+            }
+            if (IsKeyPressed(KEY_EIGHT) && smelterCount > 0 && smelterUpgradeLevel < 3) {
+                bool canUpgrade = (smelterUpgradeLevel == 1 && logistics == 2) || (smelterUpgradeLevel == 2 && logistics == 4);
+                int metalCost = (smelterUpgradeLevel == 1) ? SMELTER_UPGRADE_T2_METAL_COST : SMELTER_UPGRADE_T3_METAL_COST;
+                int goodsCost = (smelterUpgradeLevel == 1) ? SMELTER_UPGRADE_T2_GOODS_COST : SMELTER_UPGRADE_T3_GOODS_COST;
+                if (!canUpgrade) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Smelter upgrade locked: complete Logistics/Trade Network first");
+                    statusTimer = 2.0f;
+                } else if (metal >= metalCost && goods >= goodsCost) {
+                    metal -= metalCost;
+                    goods -= goodsCost;
+                    smelterUpgradeLevel++;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Smelter upgraded to Tier %d", smelterUpgradeLevel);
+                    statusTimer = 2.2f;
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Need %d metal and %d goods for Smelter upgrade", metalCost, goodsCost);
+                    statusTimer = 2.0f;
+                }
+            }
+            if (IsKeyPressed(KEY_NINE) && workshopCount > 0 && workshopUpgradeLevel < 3) {
+                bool canUpgrade = (workshopUpgradeLevel == 1 && logistics == 2) || (workshopUpgradeLevel == 2 && logistics == 4);
+                int metalCost = (workshopUpgradeLevel == 1) ? WORKSHOP_UPGRADE_T2_METAL_COST : WORKSHOP_UPGRADE_T3_METAL_COST;
+                int goodsCost = (workshopUpgradeLevel == 1) ? WORKSHOP_UPGRADE_T2_GOODS_COST : WORKSHOP_UPGRADE_T3_GOODS_COST;
+                if (!canUpgrade) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Workshop upgrade locked: complete Logistics/Trade Network first");
+                    statusTimer = 2.0f;
+                } else if (metal >= metalCost && goods >= goodsCost) {
+                    metal -= metalCost;
+                    goods -= goodsCost;
+                    workshopUpgradeLevel++;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Workshop upgraded to Tier %d", workshopUpgradeLevel);
+                    statusTimer = 2.2f;
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Need %d metal and %d goods for Workshop upgrade", metalCost, goodsCost);
+                    statusTimer = 2.0f;
+                }
+            }
+            if (IsKeyPressed(KEY_J) && tavernCount > 0 && tavernUpgradeLevel < 2) {
+                if (logistics < 2) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Tavern upgrade locked: complete Logistics first");
+                    statusTimer = 2.0f;
+                } else if (metal >= TAVERN_UPGRADE_T2_METAL_COST && goods >= TAVERN_UPGRADE_T2_GOODS_COST) {
+                    metal -= TAVERN_UPGRADE_T2_METAL_COST;
+                    goods -= TAVERN_UPGRADE_T2_GOODS_COST;
+                    tavernUpgradeLevel = 2;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Tavern upgraded to Tier 2");
+                    statusTimer = 2.2f;
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Need %d metal and %d goods for Tavern upgrade", TAVERN_UPGRADE_T2_METAL_COST, TAVERN_UPGRADE_T2_GOODS_COST);
+                    statusTimer = 2.0f;
+                }
+            }
+            if (IsKeyPressed(KEY_G) && barracksCount > 0 && barracksUpgradeLevel < 2) {
+                if (commandDrills < 2) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Barracks upgrade locked: complete Command Drills first");
+                    statusTimer = 2.0f;
+                } else if (metal >= BARRACKS_UPGRADE_T2_METAL_COST && goods >= BARRACKS_UPGRADE_T2_GOODS_COST) {
+                    metal -= BARRACKS_UPGRADE_T2_METAL_COST;
+                    goods -= BARRACKS_UPGRADE_T2_GOODS_COST;
+                    barracksUpgradeLevel = 2;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Barracks upgraded to Tier 2");
+                    statusTimer = 2.2f;
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Need %d metal and %d goods for Barracks upgrade", BARRACKS_UPGRADE_T2_METAL_COST, BARRACKS_UPGRADE_T2_GOODS_COST);
+                    statusTimer = 2.0f;
+                }
             }
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                int panelW = 450;
-                int panelH = 410;
-                int panelX = (SCREEN_WIDTH - panelW) / 2;
-                int panelY = (SCREEN_HEIGHT - panelH) / 2;
-                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
-                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                Rectangle panelRect = GetMenuPanelRect(MENU_RESEARCH, SCREEN_WIDTH, SCREEN_HEIGHT);
+                Rectangle closeRect = GetMenuCloseRect(MENU_RESEARCH, SCREEN_WIDTH, SCREEN_HEIGHT);
                 if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                     currentMenu = MENU_NONE;
                 }
@@ -836,6 +1222,10 @@ int main(void) {
                     roads[x][y] = false;
                     mines[x][y] = false;
                     workshops[x][y] = false;
+                    smelters[x][y] = false;
+                    taverns[x][y] = false;
+                    barracks[x][y] = false;
+                    monuments[x][y] = false;
                 }
             }
             for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -845,8 +1235,17 @@ int main(void) {
             wood = 18;
             stone = 10;
             metal = 0;
+            ore = 0;
+            goods = 0;
+            smelterOutput = 0;
+            workshopOutput = 0;
+            smelterBlocked = false;
+            workshopBlocked = false;
+            tavernOutput = 0;
+            barracksOutput = 0;
             tickCount = 0;
             tickAccumulator = 0.0f;
+            elapsedSeconds = 0;
             seasonTimer = 0.0f;
             currentSeason = SEASON_SPRING;
             eventTimer = 0.0f;
@@ -857,18 +1256,31 @@ int main(void) {
             InitializeCombatSystem(&combat);
             logistics = 0;
             commandDrills = 0;
+            smelterUpgradeLevel = 1;
+            workshopUpgradeLevel = 1;
+            tavernUpgradeLevel = 1;
+            barracksUpgradeLevel = 1;
             logisticsResearch = 0.0f;
             commandResearch = 0.0f;
-            objectiveType = 0;
-            objectiveTarget = 30;
-            objectiveRewardGoods = 6;
-            objectiveComplete = false;
+            objectiveChainIndex = 0;
+            objectiveStepIndex = 0;
+            objectiveStepComplete = false;
+            objectiveChainFinished = false;
+            rewardedBronzeAge = false;
+            rewardedIronAge = false;
+            rewardedMedievalAge = false;
+            rewardedVictory = false;
+            activeScenarioIndex = 0;
+            for (int i = 0; i < BALANCE_SCENARIO_COUNT; i++) {
+                scenarioResults[i] = (BalanceScenarioResult){0};
+            }
             monumentProgress = 0;
             hasCoronation = false;
+            hasWon = false;
             currentAge = AGE_STONE;
             canAdvance = false;
             showAgeUpScreen = false;
-            snprintf(statusMessage, sizeof(statusMessage), "Game reset!");
+            StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, gameDifficulty == DIFFICULTY_EASY, statusMessage, sizeof(statusMessage));
             statusTimer = 2.0f;
         }
 
@@ -890,8 +1302,25 @@ int main(void) {
                 statusTimer = 2.0f;
                 tickCount = 0;
                 tickAccumulator = 0.0f;
+                elapsedSeconds = 0;
                 seasonTimer = 0.0f;
                 currentSeason = SEASON_SPRING;
+                smelterUpgradeLevel = 1;
+                workshopUpgradeLevel = 1;
+                tavernUpgradeLevel = 1;
+                barracksUpgradeLevel = 1;
+                objectiveChainIndex = 0;
+                objectiveStepIndex = 0;
+                objectiveStepComplete = false;
+                objectiveChainFinished = false;
+                rewardedBronzeAge = false;
+                rewardedIronAge = false;
+                rewardedMedievalAge = false;
+                rewardedVictory = false;
+                activeScenarioIndex = 0;
+                for (int i = 0; i < BALANCE_SCENARIO_COUNT; i++) {
+                    scenarioResults[i] = (BalanceScenarioResult){0};
+                }
             } else {
                 const char *err = GetLastSaveError();
                 snprintf(statusMessage, sizeof(statusMessage), "Load failed: %s", (err && err[0]) ? err : "Unknown save error");
@@ -901,30 +1330,59 @@ int main(void) {
 
         // Research input: P for farming, M for metalworking, D for defense
         if (!showAgeUpScreen && currentMenu == MENU_NONE) {
+            if (IsKeyPressed(KEY_F3)) {
+                showBalanceDebug = !showBalanceDebug;
+                snprintf(statusMessage, sizeof(statusMessage), "Balance checkpoints overlay: %s", showBalanceDebug ? "ON" : "OFF");
+                statusTimer = 1.7f;
+            }
             if (IsKeyPressed(KEY_P) && currentAge >= AGE_BRONZE && advancedFarming == 0) {
                 advancedFarming = 1;
+                farmingMidNotified = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Advanced Farming research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Advanced Farming", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_M) && currentAge >= AGE_BRONZE && metalworking == 0) {
                 metalworking = 1;
+                metalMidNotified = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Metalworking research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Metalworking", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_D) && currentAge >= AGE_MEDIEVAL && defense == 0) {
                 defense = 1;
+                defenseMidNotified = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Defense research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Defense", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_L) && currentAge >= AGE_IRON && logistics == 0) {
                 logistics = 1;
+                logisticsMidNotified = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Logistics research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Logistics", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_K) && currentAge >= AGE_MEDIEVAL && commandDrills == 0) {
                 commandDrills = 1;
+                commandMidNotified = false;
                 snprintf(statusMessage, sizeof(statusMessage), "Started: Command Drills research");
                 statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Command Drills", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
+            }
+            if (IsKeyPressed(KEY_U) && currentAge >= AGE_MEDIEVAL && commandDrills == 2) {
+                commandDrills = 3;
+                commandMidNotified = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Elite Command research");
+                statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Elite Command", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
+            }
+            if (IsKeyPressed(KEY_T) && currentAge >= AGE_IRON && logistics == 2) {
+                logistics = 3;
+                logisticsMidNotified = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Started: Trade Network research");
+                statusTimer = 2.0f;
+                EmitCenterFeedback(&floatingTexts, &particles, "Research: Trade Network", (Color){255, 220, 120, 255}, (Color){245, 190, 90, 220});
             }
             if (IsKeyPressed(KEY_F)) {
                 workPolicy = WORK_POLICY_FOOD;
@@ -943,37 +1401,54 @@ int main(void) {
                 combat.rally_active = !combat.rally_active;
                 snprintf(statusMessage, sizeof(statusMessage), "Rally mode: %s (Ctrl+click map to set)", combat.rally_active ? "ON" : "OFF");
                 statusTimer = 1.7f;
+                EmitCenterFeedback(&floatingTexts, &particles, combat.rally_active ? "Rally ON" : "Rally OFF",
+                    combat.rally_active ? (Color){130, 220, 255, 255} : (Color){200, 200, 200, 255},
+                    combat.rally_active ? (Color){110, 200, 245, 220} : (Color){150, 150, 150, 180});
             }
             if (IsKeyPressed(KEY_X)) {
                 combat.defense_active = !combat.defense_active;
                 snprintf(statusMessage, sizeof(statusMessage), "Defense zone: %s (Alt+click map to set)", combat.defense_active ? "ON" : "OFF");
                 statusTimer = 1.7f;
+                EmitCenterFeedback(&floatingTexts, &particles, combat.defense_active ? "Defense ON" : "Defense OFF",
+                    combat.defense_active ? (Color){170, 255, 180, 255} : (Color){200, 200, 200, 255},
+                    combat.defense_active ? (Color){130, 230, 140, 220} : (Color){150, 150, 150, 180});
             }
             if (IsKeyPressed(KEY_TAB)) {
                 combat.target_priority = (combat.target_priority + 1) % 3;
                 const char *prio = (combat.target_priority == 1) ? "Weakest" : (combat.target_priority == 2) ? "Strongest" : "Nearest";
                 snprintf(statusMessage, sizeof(statusMessage), "Target priority: %s", prio);
                 statusTimer = 1.7f;
+                EmitCenterFeedback(&floatingTexts, &particles, TextFormat("Priority: %s", prio),
+                    (Color){255, 220, 140, 255}, (Color){240, 190, 100, 220});
             }
             if (IsKeyPressed(KEY_O)) {
-                if (objectiveComplete) {
-                    objectiveType = (objectiveType + 1) % 3;
-                    if (objectiveType == 0) {
-                        objectiveTarget = 40;
-                        objectiveRewardGoods = 8;
-                    } else if (objectiveType == 1) {
-                        objectiveTarget = 80;
-                        objectiveRewardGoods = 10;
+                const ObjectiveChainDefinition *activeChain = &kObjectiveChains[objectiveChainIndex];
+                if (objectiveStepComplete && !objectiveChainFinished) {
+                    objectiveStepIndex++;
+                    if (objectiveStepIndex >= activeChain->stepCount) {
+                        objectiveStepIndex = activeChain->stepCount - 1;
+                        objectiveChainFinished = true;
+                        objectiveStepComplete = false;
+                        snprintf(statusMessage, sizeof(statusMessage), "%s chain complete! Press O to switch path.", activeChain->name);
+                        PlayAgeUpSound();
+                        EmitCenterFeedback(&floatingTexts, &particles, TextFormat("%s Complete!", activeChain->name), (Color){255, 235, 150, 255}, (Color){250, 205, 110, 235});
                     } else {
-                        objectiveTarget = 18;
-                        objectiveRewardGoods = 12;
+                        objectiveStepComplete = false;
+                        snprintf(statusMessage, sizeof(statusMessage), "%s step %d/%d activated.", activeChain->name, objectiveStepIndex + 1, activeChain->stepCount);
+                        PlayBuildSound();
+                        EmitCenterFeedback(&floatingTexts, &particles, TextFormat("%s Step %d Active", activeChain->name, objectiveStepIndex + 1), (Color){220, 230, 255, 255}, (Color){170, 190, 235, 220});
                     }
-                    objectiveComplete = false;
-                    snprintf(statusMessage, sizeof(statusMessage), "New objective activated.");
-                    statusTimer = 1.8f;
+                    statusTimer = 2.1f;
                 } else {
-                    snprintf(statusMessage, sizeof(statusMessage), "Current objective still active.");
-                    statusTimer = 1.6f;
+                    objectiveChainIndex = (objectiveChainIndex + 1) % OBJECTIVE_CHAIN_COUNT;
+                    objectiveStepIndex = 0;
+                    objectiveStepComplete = false;
+                    objectiveChainFinished = false;
+                    activeChain = &kObjectiveChains[objectiveChainIndex];
+                    snprintf(statusMessage, sizeof(statusMessage), "Objective path: %s (step 1/%d).", activeChain->name, activeChain->stepCount);
+                    statusTimer = 1.8f;
+                    PlayBuildSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, TextFormat("Objective: %s", activeChain->name), (Color){205, 220, 255, 255}, (Color){150, 170, 220, 220});
                 }
             }
         }
@@ -985,45 +1460,50 @@ int main(void) {
                 commandClickConsumed = true;
                 snprintf(statusMessage, sizeof(statusMessage), "Rally point set (%.0f, %.0f)", hovered.x, hovered.y);
                 statusTimer = 1.7f;
+                EmitTileFeedback(&floatingTexts, &particles, (int)hovered.x, (int)hovered.y, "Rally Point", (Color){120, 220, 255, 255}, (Color){110, 195, 240, 220}, 8, 1.0f);
             } else if (IsKeyDown(KEY_LEFT_ALT) && combat.defense_active) {
                 combat.defense_x = hovered.x;
                 combat.defense_y = hovered.y;
                 commandClickConsumed = true;
                 snprintf(statusMessage, sizeof(statusMessage), "Defense zone center set (%.0f, %.0f)", hovered.x, hovered.y);
                 statusTimer = 1.7f;
+                EmitTileFeedback(&floatingTexts, &particles, (int)hovered.x, (int)hovered.y, "Defense Center", (Color){170, 245, 170, 255}, (Color){120, 225, 130, 220}, 8, 1.0f);
             }
         }
 
-        BuildingCounts counts = CountAllBuildings(
-            huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments
-        );
-        int hutCount = counts.huts;
-        int gathererCount = counts.gatherers;
-        int campfireCount = counts.campfires;
-        int roadCount = counts.roads;
-        int mineCount = counts.mines;
-        int workshopCount = counts.workshops;
-        int smelterCount = counts.smelters;
-        int tavernCount = counts.taverns;
-        int barracksCount = counts.barracks;
-        int monumentCount = counts.monuments;
-        
-        int population = hutCount * 2;
-        int storageCap = 40 + hutCount * 5 + campfireCount * 30;
-        bool hasGatherer = (gathererCount > 0);
-        bool hasMine = (mineCount > 0);
-        bool hasWorkshop = (workshopCount > 0);
-        bool hasBarracks = (barracksCount > 0);
-        bool hasMilitia = (combat.militia_count > 0);
+        if (guidedOnboardingActive) {
+            if (guidedOnboardingStep == 0 && currentMenu == MENU_BUILD) guidedOnboardingStep = 1;
+            if (guidedOnboardingStep == 1 && buildMode == BUILD_GATHERER) guidedOnboardingStep = 2;
+            if (guidedOnboardingStep == 2 && hasGatherer) guidedOnboardingStep = 3;
+            if (guidedOnboardingStep == 3 && hutCount > 0) guidedOnboardingStep = 4;
+            if (guidedOnboardingStep == 4 && currentAge >= AGE_BRONZE) {
+                guidedOnboardingStep = 5;
+                guidedOnboardingActive = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Guide complete! Contextual hints remain active.");
+                statusTimer = 2.0f;
+            }
+        }
 
-        if (!onboardingDismissed) {
-            if (onboardingStep < 1 && hasGatherer) onboardingStep = 1;
-            if (onboardingStep < 2 && currentAge >= AGE_BRONZE) onboardingStep = 2;
-            if (onboardingStep < 3 && hasMine) onboardingStep = 3;
-            if (onboardingStep < 4 && currentAge >= AGE_IRON) onboardingStep = 4;
-            if (onboardingStep < 5 && hasWorkshop) onboardingStep = 5;
-            if (onboardingStep < 6 && currentAge >= AGE_MEDIEVAL) onboardingStep = 6;
-            if (onboardingStep < 7 && hasBarracks && hasMilitia) onboardingStep = 7;
+        if (onboardingStep < 1 && hasGatherer) onboardingStep = 1;
+        if (onboardingStep < 2 && currentAge >= AGE_BRONZE) onboardingStep = 2;
+        if (onboardingStep < 3 && hasMine) onboardingStep = 3;
+        if (onboardingStep < 4 && currentAge >= AGE_IRON) onboardingStep = 4;
+        if (onboardingStep < 5 && hasWorkshop) onboardingStep = 5;
+        if (onboardingStep < 6 && currentAge >= AGE_MEDIEVAL) onboardingStep = 6;
+        if (onboardingStep < 7 && hasBarracks && hasMilitia) onboardingStep = 7;
+
+        bool canShowOnboarding = (currentMenu == MENU_NONE && !showAgeUpScreen && !settings.showSettingsMenu && !hasWon);
+        if (!onboardingSuppressed && canShowOnboarding) {
+            if (guidedOnboardingActive && IsKeyPressed(KEY_J)) {
+                guidedOnboardingActive = false;
+                snprintf(statusMessage, sizeof(statusMessage), "Guide skipped. Contextual hints still enabled.");
+                statusTimer = 1.8f;
+            }
+            if (IsKeyPressed(KEY_H)) {
+                onboardingSuppressed = true;
+                snprintf(statusMessage, sizeof(statusMessage), "Hints hidden for this session.");
+                statusTimer = 1.8f;
+            }
         }
 
         if (!showAgeUpScreen) {
@@ -1055,6 +1535,7 @@ int main(void) {
         while (!showAgeUpScreen && tickAccumulator >= 1.0f) {
             tickAccumulator -= 1.0f;
             tickCount++;
+            elapsedSeconds++;
             smelterOutput = 0;
             workshopOutput = 0;
             smelterBlocked = false;
@@ -1081,7 +1562,9 @@ int main(void) {
             
             // Check for forest bonus - count gatherers working in forest tiles
             float forestBonus = 1.0f;
+            float fertileBonus = 1.0f;
             int gatherersInForest = 0;
+            int gatherersInFertile = 0;
             for (int i = 0; i < MAX_VILLAGERS; i++) {
                 if (villagers[i].active && villagers[i].hasJob) {
                     // Check if villager is near a gatherer building
@@ -1090,12 +1573,18 @@ int main(void) {
                         if (forests[(int)villagers[i].jobX][(int)villagers[i].jobY]) {
                             gatherersInForest++;
                         }
+                        if (fertileLands[(int)villagers[i].jobX][(int)villagers[i].jobY]) {
+                            gatherersInFertile++;
+                        }
                     }
                 }
             }
             if (gatherersInForest > 0) {
                 // Apply forest bonus to all food production
                 forestBonus = FOREST_FOOD_BONUS;
+            }
+            if (gatherersInFertile > 0) {
+                fertileBonus = 1.25f;
             }
             
             if (currentSeason == SEASON_WINTER) {
@@ -1121,6 +1610,7 @@ int main(void) {
             
             // Apply forest bonus last
             foodProduction = (int)(foodProduction * forestBonus);
+            foodProduction = (int)(foodProduction * fertileBonus);
             
             foodProduction = (int)(foodProduction * eventFoodMult);
             if (foodProduction < 0) foodProduction = 0;
@@ -1147,20 +1637,33 @@ int main(void) {
                 oreProduction = (int)(oreProduction * metalBonus);
             }
             oreProduction = (int)(oreProduction * eventOreMult);
+            int minesOnOrePatches = 0;
+            for (int my = 0; my < MAP_H; my++) {
+                for (int mx = 0; mx < MAP_W; mx++) {
+                    if (mines[mx][my] && orePatches[mx][my]) {
+                        minesOnOrePatches++;
+                    }
+                }
+            }
+            oreProduction += minesOnOrePatches;
             if (oreProduction < 0) oreProduction = 0;
             ore += oreProduction;
 
             // Smelter production: converts ore + wood into metal
             if (smelterCount > 0) {
-                int smeltProduction = smelterCount;
+                int smeltProduction = smelterCount * smelterUpgradeLevel;
                 if (logistics == 2) {
+                    smeltProduction += smelterCount / 2;
+                }
+                if (logistics == 4) {
                     smeltProduction += smelterCount / 2;
                 }
                 if (ore >= smeltProduction && wood >= smeltProduction) {
                     ore -= smeltProduction;
                     wood -= smeltProduction;
-                    metal += smeltProduction * 3;
-                    smelterOutput = smeltProduction * 3;
+                    int metalPerBatch = 2 + smelterUpgradeLevel;
+                    metal += smeltProduction * metalPerBatch;
+                    smelterOutput = smeltProduction * metalPerBatch;
                     
                     // Emit sparks from active smelters
                     for (int sy = 0; sy < MAP_H; sy++) {
@@ -1180,12 +1683,17 @@ int main(void) {
             // Workshop production: consumes metal to create goods
             if (currentAge >= AGE_IRON) {
                 if (workshopCount > 0) {
-                    int workshopDemand = workshopCount * 2;
+                    int workshopCycles = workshopCount * workshopUpgradeLevel;
+                    int workshopDemand = workshopCycles * 2;
                     if (metal >= workshopDemand) {
                         metal -= workshopDemand;
-                        goods += workshopCount;
-                        if (logistics == 2) goods += workshopCount / 2;
-                        workshopOutput = workshopCount;
+                        int producedGoods = workshopCycles;
+                        if (workshopUpgradeLevel >= 2) producedGoods += workshopCount / 2;
+                        if (workshopUpgradeLevel >= 3) producedGoods += workshopCount;
+                        if (logistics == 2) producedGoods += workshopCount / 2;
+                        if (logistics == 4) producedGoods += workshopCount;
+                        goods += producedGoods;
+                        workshopOutput = producedGoods;
                     } else {
                         workshopBlocked = true;
                     }
@@ -1196,20 +1704,33 @@ int main(void) {
             if (tavernCount > 0 && food >= tavernCount) {
                 food -= tavernCount;
                 tavernOutput = tavernCount;
-                stability += tavernCount * 0.8f;
+                float tavernStabilityGain = (tavernUpgradeLevel >= 2) ? 1.2f : 0.8f;
+                stability += tavernCount * tavernStabilityGain;
                 if (tickCount % 3 == 0) {
                     goods += tavernCount / 2;
                 }
+                if (tavernUpgradeLevel >= 2 && tickCount % 2 == 0) {
+                    goods += tavernCount / 2;
+                }
             }
-             
+              
             // Barracks militia training (Medieval Age or later, 1 militia per 5 ticks per barracks)
             if (currentAge >= AGE_MEDIEVAL && barracksCount > 0) {
-                if (tickCount % 5 == 0) {
+                int barracksInterval = (barracksUpgradeLevel >= 2) ? 4 : 5;
+                if (tickCount % barracksInterval == 0) {
                     for (int by = 0; by < MAP_H; by++) {
                         for (int bx = 0; bx < MAP_W; bx++) {
                             if (barracks[bx][by]) {
                                 SpawnMilitia(&combat, bx, by);
                                 barracksOutput++;
+                                if (barracksUpgradeLevel >= 2 && tickCount % (barracksInterval * 2) == 0) {
+                                    SpawnMilitia(&combat, bx, by);
+                                    barracksOutput++;
+                                }
+                                if (commandDrills == 4) {
+                                    SpawnMilitia(&combat, bx, by);
+                                    barracksOutput++;
+                                }
                             }
                         }
                     }
@@ -1218,41 +1739,115 @@ int main(void) {
             // Research progress: costs metal per 10 seconds
             if (advancedFarming == 1) {
                 farmingResearch += 10.0f;  // 10 points per tick = 100% in 10 seconds
+                if (!farmingMidNotified && farmingResearch >= 50.0f) {
+                    farmingMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Advanced Farming research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Farming 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
                 if (farmingResearch >= 100.0f) {
                     advancedFarming = 2;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Farming", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
                     snprintf(statusMessage, sizeof(statusMessage), "Advanced Farming complete! +20% food prod");
                     statusTimer = 3.0f;
                 }
             }
             if (metalworking == 1) {
                 metalResearch += 10.0f;
+                if (!metalMidNotified && metalResearch >= 50.0f) {
+                    metalMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Metalworking research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Metalworking 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
                 if (metalResearch >= 100.0f) {
                     metalworking = 2;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Metalworking", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
                     snprintf(statusMessage, sizeof(statusMessage), "Metalworking complete! +30% metal prod");
                     statusTimer = 3.0f;
                 }
             }
             if (defense == 1) {
                 defenseResearch += 10.0f;
+                if (!defenseMidNotified && defenseResearch >= 50.0f) {
+                    defenseMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Defense research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Defense 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
                 if (defenseResearch >= 100.0f) {
                     defense = 2;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Defense", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
                     snprintf(statusMessage, sizeof(statusMessage), "Defense complete! Barracks stronger");
                     statusTimer = 3.0f;
                 }
             }
             if (logistics == 1) {
                 logisticsResearch += 10.0f;
+                if (!logisticsMidNotified && logisticsResearch >= 50.0f) {
+                    logisticsMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Logistics research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Logistics 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
                 if (logisticsResearch >= 100.0f) {
                     logistics = 2;
+                    logisticsResearch = 0.0f;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Logistics", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
                     snprintf(statusMessage, sizeof(statusMessage), "Logistics complete! +economy throughput");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (logistics == 3) {
+                logisticsResearch += 10.0f;
+                if (!logisticsMidNotified && logisticsResearch >= 50.0f) {
+                    logisticsMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Trade Network research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Trade Network 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
+                if (logisticsResearch >= 100.0f) {
+                    logistics = 4;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Trade Network", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
+                    snprintf(statusMessage, sizeof(statusMessage), "Trade Network complete! +goods output");
                     statusTimer = 3.0f;
                 }
             }
             if (commandDrills == 1) {
                 commandResearch += 10.0f;
+                if (!commandMidNotified && commandResearch >= 50.0f) {
+                    commandMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Command Drills research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Command Drills 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
                 if (commandResearch >= 100.0f) {
                     commandDrills = 2;
+                    commandResearch = 0.0f;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Command Drills", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
                     snprintf(statusMessage, sizeof(statusMessage), "Command Drills complete! Better militia readiness");
+                    statusTimer = 3.0f;
+                }
+            }
+            if (commandDrills == 3) {
+                commandResearch += 10.0f;
+                if (!commandMidNotified && commandResearch >= 50.0f) {
+                    commandMidNotified = true;
+                    snprintf(statusMessage, sizeof(statusMessage), "Elite Command research 50%%");
+                    statusTimer = 1.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Elite Command 50%", (Color){255, 230, 150, 255}, (Color){230, 190, 110, 210});
+                }
+                if (commandResearch >= 100.0f) {
+                    commandDrills = 4;
+                    PlayAgeUpSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Research Complete: Elite Command", (Color){145, 245, 145, 255}, (Color){120, 220, 120, 230});
+                    snprintf(statusMessage, sizeof(statusMessage), "Elite Command complete! Militia damage improved");
                     statusTimer = 3.0f;
                 }
             }
@@ -1348,16 +1943,19 @@ int main(void) {
                     }
                 }
             }
-            if (!objectiveComplete) {
-                int progressValue = 0;
-                if (objectiveType == 0) progressValue = goods;
-                else if (objectiveType == 1) progressValue = stability >= 0.0f ? (int)stability : 0;
-                else if (objectiveType == 2) progressValue = combat.militia_count;
-                if (progressValue >= objectiveTarget) {
-                    objectiveComplete = true;
-                    goods += objectiveRewardGoods;
-                    snprintf(statusMessage, sizeof(statusMessage), "Objective complete! +%d goods (Press O)", objectiveRewardGoods);
+            if (!objectiveChainFinished && !objectiveStepComplete) {
+                const ObjectiveChainDefinition *activeChain = &kObjectiveChains[objectiveChainIndex];
+                const ObjectiveChainStep *activeStep = &activeChain->steps[objectiveStepIndex];
+                int progressValue = GetObjectiveMetricValue(activeStep->metric, goods, stability, metal, &combat);
+                if (progressValue >= activeStep->target) {
+                    objectiveStepComplete = true;
+                    goods += activeStep->rewardGoods;
+                    metal += activeStep->rewardMetal;
+                    stability += activeStep->rewardStability;
+                    snprintf(statusMessage, sizeof(statusMessage), "Step done! +%d goods +%d metal +%.0f stability (O)", activeStep->rewardGoods, activeStep->rewardMetal, activeStep->rewardStability);
                     statusTimer = 3.0f;
+                    PlayBuildSound();
+                    EmitCenterFeedback(&floatingTexts, &particles, "Objective Step Complete!", (Color){255, 230, 140, 255}, (Color){240, 200, 100, 230});
                 }
             }
             
@@ -1387,6 +1985,26 @@ int main(void) {
                 canAdvance = false;
             }
 
+            for (int i = 0; i < BALANCE_SCENARIO_COUNT; i++) {
+                if (scenarioResults[i].evaluated) continue;
+                const BalanceScenarioDef *scenario = &kBalanceScenarios[i];
+                if (elapsedSeconds >= scenario->checkpointSec) {
+                    int passedMetrics = CountScenarioMetricsMet(scenario, villagerCount, food, gathererCount, stability, currentAge);
+                    int totalMetrics = 5;
+                    scenarioResults[i].evaluated = true;
+                    scenarioResults[i].passedMetrics = passedMetrics;
+                    scenarioResults[i].totalMetrics = totalMetrics;
+                    scenarioResults[i].passed = passedMetrics >= 4;
+                    activeScenarioIndex = i;
+                    snprintf(statusMessage, sizeof(statusMessage),
+                             "Balance %s checkpoint: %s (%d/%d)",
+                             scenario->name,
+                             scenarioResults[i].passed ? "PASS" : "CHECK",
+                             passedMetrics, totalMetrics);
+                    statusTimer = 3.0f;
+                }
+            }
+
             // Check victory condition: reached Iron Age with thriving settlement
             if (!hasWon && currentAge == AGE_IRON && villagerCount >= 36 && stability >= 80.0f && workshopCount >= 1) {
                 hasWon = true;
@@ -1399,6 +2017,15 @@ int main(void) {
                 hasWon = true;
                 snprintf(statusMessage, sizeof(statusMessage), "Your medieval empire stands supreme!");
                 statusTimer = 5.0f;
+            }
+            if (hasWon && !rewardedVictory) {
+                char lpMsg[96] = "";
+                metaProgress.runsWon++;
+                AddLegacyPoints(&metaProgress, 5, "Victory achieved", lpMsg, sizeof(lpMsg));
+                rewardedVictory = true;
+                SaveMetaProgress(&metaProgress);
+                snprintf(statusMessage, sizeof(statusMessage), "%s", lpMsg);
+                statusTimer = 3.5f;
             }
 
             if (food > 0 && villagerCount < population) {
@@ -1537,7 +2164,7 @@ int main(void) {
         }
 
         BeginDrawing();
-        ClearBackground((Color){241, 233, 214, 255});
+        ClearBackground((Color){239, 231, 214, 255});
 
         for (int y = 0; y < MAP_H; y++) {
             for (int x = 0; x < MAP_W; x++) {
@@ -1545,55 +2172,60 @@ int main(void) {
                 float tw = TILE_W * zoom;
                 float th = TILE_H * zoom;
 
-                Color fill = (Color){206, 189, 160, 255};
-                Color border = (Color){146, 122, 92, 255};
+                Color fill = TILE_BASE;
+                Color border = TILE_BORDER;
 
                 if ((int)hovered.x == x && (int)hovered.y == y && inBounds) {
-                    fill = (Color){229, 208, 170, 255};
+                    fill = TILE_HOVER;
                 }
 
-                // Forest tiles - darker green background
                 if (forests[x][y]) {
-                    fill = (Color){134, 156, 102, 255};  // Muted forest green
+                    fill = TILE_FOREST;
+                }
+                if (fertileLands[x][y] && !forests[x][y]) {
+                    fill = TILE_FERTILE;
+                }
+                if (orePatches[x][y] && !forests[x][y]) {
+                    fill = TILE_ORE;
                 }
 
                 if (gatherers[x][y]) {
-                    fill = (Color){187, 214, 157, 255};
+                    fill = TILE_BUILD_GATHERER;
                 }
 
                 if (workshops[x][y]) {
-                    fill = (Color){222, 198, 122, 255};
+                    fill = TILE_BUILD_WORKSHOP;
                 }
                 if (smelters[x][y]) {
-                    fill = (Color){174, 133, 93, 255};
+                    fill = TILE_BUILD_SMELTER;
                 }
                 if (taverns[x][y]) {
-                    fill = (Color){183, 116, 88, 255};
+                    fill = TILE_BUILD_TAVERN;
                 }
                 if (barracks[x][y]) {
-                    fill = (Color){160, 95, 95, 255};
+                    fill = TILE_BUILD_BARRACKS;
                 }
                 if (monuments[x][y]) {
-                    fill = (Color){227, 198, 140, 255};
+                    fill = TILE_BUILD_MONUMENT;
                 }
 
                 if (campfires[x][y]) {
-                    fill = (Color){221, 176, 120, 255};
+                    fill = TILE_BUILD_CAMPFIRE;
                 }
 
                 if (roads[x][y] && !huts[x][y] && !gatherers[x][y] && !campfires[x][y] && !mines[x][y] && !workshops[x][y]) {
-                    fill = (Color){196, 180, 156, 255};
+                    fill = TILE_ROAD;
                 }
 
                 if (mines[x][y]) {
-                    fill = (Color){169, 168, 180, 255};
+                    fill = TILE_BUILD_MINE;
                 }
 
                 DrawIsoTile(p.x, p.y, tw, th, fill, border);
 
                 if (roads[x][y]) {
-                    DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){130, 112, 90, 255});
-                    DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){130, 112, 90, 255});
+                    DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){124, 108, 88, 255});
+                    DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){124, 108, 88, 255});
                 }
 
                 if (huts[x][y]) {
@@ -1646,11 +2278,11 @@ int main(void) {
             Vec2 p = GridToScreen(hoverGx, hoverGy, zoom, camOffset);
             float tw = TILE_W * zoom;
             float th = TILE_H * zoom;
-            Color previewFill = hoverValid ? (Color){120, 180, 120, 90} : (Color){200, 90, 90, 90};
-            Color previewBorder = hoverValid ? (Color){60, 120, 60, 200} : (Color){140, 40, 40, 200};
+            Color previewFill = hoverValid ? PREVIEW_VALID_FILL : PREVIEW_INVALID_FILL;
+            Color previewBorder = hoverValid ? PREVIEW_VALID_BORDER : PREVIEW_INVALID_BORDER;
             if (!hoverAffordable && hoverRule == PLACE_OK) {
-                previewFill = (Color){210, 160, 90, 90};
-                previewBorder = (Color){150, 95, 30, 200};
+                previewFill = PREVIEW_WARNING_FILL;
+                previewBorder = PREVIEW_WARNING_BORDER;
             }
 
             DrawIsoTile(p.x, p.y, tw, th, previewFill, previewBorder);
@@ -1659,50 +2291,50 @@ int main(void) {
                 float hutW = tw * 0.32f;
                 float hutH = th * 0.58f;
                 Rectangle ghost = {p.x - hutW * 0.5f, p.y - hutH, hutW, hutH};
-                DrawRectangleRounded(ghost, 0.2f, 4, (Color){181, 118, 72, 140});
-                DrawRectangleLinesEx(ghost, 2.0f, (Color){96, 61, 33, 180});
+                DrawRectangleRounded(ghost, 0.2f, 4, (Color){178, 118, 76, 140});
+                DrawRectangleLinesEx(ghost, 2.0f, (Color){104, 66, 38, 184});
             } else if (buildMode == BUILD_GATHERER) {
                 float hutW = tw * 0.32f;
                 float hutH = th * 0.58f;
                 Rectangle ghost = {p.x - hutW * 0.5f, p.y - hutH, hutW, hutH};
-                DrawRectangleRounded(ghost, 0.2f, 4, (Color){91, 140, 83, 140});
-                DrawRectangleLinesEx(ghost, 2.0f, (Color){56, 88, 52, 180});
+                DrawRectangleRounded(ghost, 0.2f, 4, (Color){104, 148, 94, 140});
+                DrawRectangleLinesEx(ghost, 2.0f, (Color){60, 94, 56, 184});
             } else if (buildMode == BUILD_CAMPFIRE) {
                 Vector2 fireCenter = {p.x, p.y - th * 0.15f};
-                DrawCircleV(fireCenter, tw * 0.12f, (Color){194, 97, 53, 140});
-                DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.12f, (Color){98, 47, 26, 180});
-                DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.05f, (Color){255, 214, 120, 150});
+                DrawCircleV(fireCenter, tw * 0.12f, (Color){192, 102, 58, 140});
+                DrawCircleLines((int)fireCenter.x, (int)fireCenter.y, tw * 0.12f, (Color){104, 52, 30, 184});
+                DrawCircleV((Vector2){fireCenter.x, fireCenter.y - 4.0f * zoom}, tw * 0.05f, (Color){248, 208, 128, 150});
             } else if (buildMode == BUILD_ROAD) {
-                DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){130, 112, 90, 210});
-                DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){130, 112, 90, 210});
+                DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){124, 108, 88, 210});
+                DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){124, 108, 88, 210});
             } else if (buildMode == BUILD_MINE) {
                 Rectangle mineGhost = {p.x - tw * 0.16f, p.y - th * 0.55f, tw * 0.32f, th * 0.50f};
-                DrawRectangleRounded(mineGhost, 0.15f, 4, (Color){115, 121, 133, 150});
-                DrawRectangleLinesEx(mineGhost, 2.0f, (Color){78, 82, 92, 180});
+                DrawRectangleRounded(mineGhost, 0.15f, 4, (Color){120, 126, 138, 150});
+                DrawRectangleLinesEx(mineGhost, 2.0f, (Color){80, 86, 96, 184});
             } else if (buildMode == BUILD_WORKSHOP) {
                 Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
-                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
-                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){112, 92, 46, 180});
+                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){188, 164, 92, 150});
+                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){116, 96, 50, 184});
             } else if (buildMode == BUILD_SMELTER) {
                 Rectangle smelterGhost = {p.x - tw * 0.18f, p.y - th * 0.56f, tw * 0.36f, th * 0.52f};
-                DrawRectangleRounded(smelterGhost, 0.15f, 4, (Color){174, 133, 93, 150});
-                DrawRectangleLinesEx(smelterGhost, 2.0f, (Color){120, 82, 50, 180});
+                DrawRectangleRounded(smelterGhost, 0.15f, 4, (Color){176, 136, 98, 150});
+                DrawRectangleLinesEx(smelterGhost, 2.0f, (Color){122, 86, 54, 184});
             } else if (buildMode == BUILD_TAVERN) {
                 Rectangle tavernGhost = {p.x - tw * 0.18f, p.y - th * 0.56f, tw * 0.36f, th * 0.52f};
-                DrawRectangleRounded(tavernGhost, 0.15f, 4, (Color){183, 116, 88, 150});
-                DrawRectangleLinesEx(tavernGhost, 2.0f, (Color){130, 75, 55, 180});
+                DrawRectangleRounded(tavernGhost, 0.15f, 4, (Color){182, 120, 94, 150});
+                DrawRectangleLinesEx(tavernGhost, 2.0f, (Color){130, 78, 58, 184});
             } else if (buildMode == BUILD_BARRACKS) {
                 Rectangle barracksGhost = {p.x - tw * 0.19f, p.y - th * 0.58f, tw * 0.38f, th * 0.54f};
-                DrawRectangleRounded(barracksGhost, 0.15f, 4, (Color){156, 91, 76, 150});
-                DrawRectangleLinesEx(barracksGhost, 2.0f, (Color){96, 56, 46, 180});
+                DrawRectangleRounded(barracksGhost, 0.15f, 4, (Color){158, 98, 96, 150});
+                DrawRectangleLinesEx(barracksGhost, 2.0f, (Color){100, 60, 58, 184});
             } else if (buildMode == BUILD_MONUMENT) {
                 Rectangle monumentGhost = {p.x - tw * 0.25f, p.y - th * 0.70f, tw * 0.50f, th * 0.65f};
-                DrawRectangleRounded(monumentGhost, 0.15f, 4, (Color){220, 180, 130, 150});
-                DrawRectangleLinesEx(monumentGhost, 2.0f, (Color){160, 120, 70, 180});
+                DrawRectangleRounded(monumentGhost, 0.15f, 4, (Color){222, 188, 136, 150});
+                DrawRectangleLinesEx(monumentGhost, 2.0f, (Color){158, 118, 72, 184});
             } else {
                 Rectangle workshopGhost = {p.x - tw * 0.17f, p.y - th * 0.58f, tw * 0.34f, th * 0.54f};
-                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){186, 161, 83, 150});
-                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){112, 92, 46, 180});
+                DrawRectangleRounded(workshopGhost, 0.15f, 4, (Color){188, 164, 92, 150});
+                DrawRectangleLinesEx(workshopGhost, 2.0f, (Color){116, 96, 50, 184});
             }
         }
 
@@ -1774,35 +2406,65 @@ int main(void) {
         
         // Draw status message
         DrawStatusMessage(statusMessage);
-        
-        if (!onboardingDismissed && currentMenu == MENU_NONE && !showAgeUpScreen) {
-            const char *hint = NULL;
-            if (onboardingStep == 0) hint = "Onboarding: Open BUILD and place a Gatherer to secure food income.";
-            else if (onboardingStep == 1) hint = "Onboarding: Reach Bronze Age, then build a Mine for ore production.";
-            else if (onboardingStep == 2) hint = "Onboarding: Build your first Mine to start industry.";
-            else if (onboardingStep == 3) hint = "Onboarding: Reach Iron Age and add a Workshop for goods.";
-            else if (onboardingStep == 4) hint = "Onboarding: Build a Workshop and keep Metal flowing.";
-            else if (onboardingStep == 5) hint = "Onboarding: Reach Medieval Age and place a Barracks.";
-            else if (onboardingStep == 6) hint = "Onboarding: Train militia, then use C/X/TAB for combat commands.";
-            else if (onboardingStep == 7) hint = "Onboarding complete: Build Monument and reach Coronation with goods.";
-            DrawOnboardingHint(hint, SCREEN_WIDTH, SCREEN_HEIGHT);
-            if (IsKeyPressed(KEY_H)) {
-                onboardingDismissed = true;
-                snprintf(statusMessage, sizeof(statusMessage), "Onboarding hints hidden (press H to keep hidden this session).");
-                statusTimer = 1.6f;
+
+        if (showBalanceDebug) {
+            const BalanceScenarioDef *scenario = &kBalanceScenarios[activeScenarioIndex];
+            const BalanceScenarioResult *result = &scenarioResults[activeScenarioIndex];
+            Color scenarioColor = (Color){220, 190, 90, 255};
+            char scenarioTitle[128] = {0};
+            char scenarioDetail[240] = {0};
+            int secsRemaining = scenario->checkpointSec - elapsedSeconds;
+            if (secsRemaining < 0) secsRemaining = 0;
+
+            if (result->evaluated) {
+                scenarioColor = result->passed ? (Color){100, 200, 120, 255} : (Color){230, 140, 90, 255};
+                snprintf(scenarioTitle, sizeof(scenarioTitle), "Balance: %s (%s)", scenario->name, result->passed ? "PASS" : "CHECK");
+                snprintf(scenarioDetail, sizeof(scenarioDetail),
+                         "Need V:%d F:%d G:%d S:%.0f Age:%s | Current V:%d F:%d G:%d S:%.0f Age:%s",
+                         scenario->minVillagers, scenario->minFood, scenario->minGatherers, scenario->minStability, GetAgeName(scenario->expectedAge),
+                         villagerCount, food, gathererCount, stability, GetAgeName(currentAge));
+            } else {
+                int previewPassed = CountScenarioMetricsMet(scenario, villagerCount, food, gathererCount, stability, currentAge);
+                snprintf(scenarioTitle, sizeof(scenarioTitle), "Balance: %s (T-%ds)", scenario->name, secsRemaining);
+                snprintf(scenarioDetail, sizeof(scenarioDetail),
+                         "Preview %d/5 | Targets V:%d F:%d G:%d S:%.0f Age:%s",
+                         previewPassed, scenario->minVillagers, scenario->minFood, scenario->minGatherers, scenario->minStability, GetAgeName(scenario->expectedAge));
             }
+            DrawBalanceScenarioPanel(scenarioTitle, scenarioDetail, scenarioColor,
+                                     result->evaluated ? result->passedMetrics : CountScenarioMetricsMet(scenario, villagerCount, food, gathererCount, stability, currentAge),
+                                     5, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
+        
+        if (!onboardingSuppressed && currentMenu == MENU_NONE && !showAgeUpScreen && !settings.showSettingsMenu && !hasWon) {
+            const char *hint = NULL;
+            if (guidedOnboardingActive) {
+                if (guidedOnboardingStep == 0) hint = "Guide 1/5: Open BUILD menu. [J]=Skip guide [H]=Hide hints";
+                else if (guidedOnboardingStep == 1) hint = "Guide 2/5: Select Gatherer in BUILD. [J]=Skip [H]=Hide";
+                else if (guidedOnboardingStep == 2) hint = "Guide 3/5: Place 1 Gatherer on the map. [J]=Skip [H]=Hide";
+                else if (guidedOnboardingStep == 3) hint = "Guide 4/5: Place 1 Hut for housing. [J]=Skip [H]=Hide";
+                else hint = "Guide 5/5: Advance to Bronze Age. [J]=Skip [H]=Hide";
+            } else {
+                if (onboardingStep == 0) hint = "Hint: Food first - build a Gatherer from BUILD. [H]=Hide hints";
+                else if (onboardingStep == 1) hint = "Hint: Reach Bronze Age, then unlock Mine production. [H]=Hide hints";
+                else if (onboardingStep == 2) hint = "Hint: Build a Mine to start ore income. [H]=Hide hints";
+                else if (onboardingStep == 3) hint = "Hint: Reach Iron Age and add a Workshop. [H]=Hide hints";
+                else if (onboardingStep == 4) hint = "Hint: Keep Metal flowing to feed Workshops. [H]=Hide hints";
+                else if (onboardingStep == 5) hint = "Hint: Reach Medieval Age and place a Barracks. [H]=Hide hints";
+                else if (onboardingStep == 6) hint = "Hint: Train militia, then use C/X/TAB for combat control. [H]=Hide hints";
+                else if (onboardingStep == 7) hint = "Hint: Build a Monument and push toward Coronation. [H]=Hide hints";
+            }
+            DrawOnboardingHint(hint, SCREEN_WIDTH, SCREEN_HEIGHT);
         }
         if (currentMenu == MENU_NONE && !showAgeUpScreen) {
-            const char *objName = "Goods Stockpile";
-            int objValue = goods;
-            if (objectiveType == 1) {
-                objName = "High Stability";
-                objValue = (int)stability;
-            } else if (objectiveType == 2) {
-                objName = "Militia Force";
-                objValue = combat.militia_count;
+            const ObjectiveChainDefinition *activeChain = &kObjectiveChains[objectiveChainIndex];
+            const ObjectiveChainStep *activeStep = &activeChain->steps[objectiveStepIndex];
+            int progressValue = GetObjectiveMetricValue(activeStep->metric, goods, stability, metal, &combat);
+            if (objectiveChainFinished) {
+                DrawOnboardingHint(TextFormat("Objective Chain: %s complete [O]=Switch path", activeChain->name), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
+            } else {
+                const char *stepState = objectiveStepComplete ? " *DONE* [O]=Advance" : " [O]=Switch path";
+                DrawOnboardingHint(TextFormat("Objective Chain %s %d/%d: %s (%d/%d)%s", activeChain->name, objectiveStepIndex + 1, activeChain->stepCount, activeStep->title, progressValue, activeStep->target, stepState), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
             }
-            DrawOnboardingHint(TextFormat("Objective: %s (%d/%d)%s [O]=Next", objName, objValue, objectiveTarget, objectiveComplete ? " *DONE*" : ""), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
         }
         
         // Draw settings menu
@@ -1828,21 +2490,26 @@ int main(void) {
         DrawAgeUpScreen(showAgeUpScreen, ageUpTitle, ageUpSubtitle, ageContinueButton, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw AoE-style bottom HUD bar (consolidates research, combat status, and key info)
+        const char *waveTypeText = GetWaveArchetypeName(combat.current_wave_archetype);
         DrawGameBottomBar(food, wood, stone, metal, storageCap, stability,
                          combat.militia_count, combat.barbarian_count, combat.wave_count,
+                         waveTypeText,
                          advancedFarming, farmingResearch,
                          metalworking, metalResearch,
                          defense, defenseResearch,
                          ore, goods,
                          smelterOutput, workshopOutput,
                          smelterBlocked, workshopBlocked,
+                         smelterUpgradeLevel, workshopUpgradeLevel, tavernUpgradeLevel, barracksUpgradeLevel,
                          workPolicy, emergencyFoodPolicy,
                          combat.rally_active, combat.defense_active, combat.target_priority,
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
         if (currentMenu == MENU_DIFFICULTY) {
-            DrawDifficultyMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+            char perkSummary[192] = {0};
+            DescribeMetaStarterPerks(&metaProgress, perkSummary, sizeof(perkSummary));
+            DrawDifficultyMenu(metaProgress.legacyPoints, perkSummary, SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_MAIN) {
             DrawMainMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
         } else if (currentMenu == MENU_BUILD) {
@@ -1850,14 +2517,11 @@ int main(void) {
             
             // Handle mouse clicks on build menu items (but NOT on the same frame a button was clicked)
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                int panelW = 520;
-                int panelH = 450;
-                int panelX = (SCREEN_WIDTH - panelW) / 2;
-                int panelY = (SCREEN_HEIGHT - panelH) / 2;
-                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
-                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                Rectangle panelRect = GetMenuPanelRect(MENU_BUILD, SCREEN_WIDTH, SCREEN_HEIGHT);
+                Rectangle closeRect = GetMenuCloseRect(MENU_BUILD, SCREEN_WIDTH, SCREEN_HEIGHT);
+                int panelX = (int)panelRect.x;
                 int itemX = panelX + 30;
-                int itemY = panelY + 60;
+                int itemY = (int)panelRect.y + 60;
                 int itemSpacing = 36;
 
                 // Close on outside click or close button.
@@ -1874,7 +2538,7 @@ int main(void) {
                             currentMenu = MENU_NONE;
                             const char *buildNames[] = {"Hut", "Gatherer", "Campfire", "Road", "Mine", "Tavern", "Workshop", "Smelter", "Barracks", "Monument"};
                             const char *selectedName = (buildMode >= 0 && buildMode <= BUILD_MONUMENT) ? buildNames[buildMode] : "Unknown";
-                            snprintf(statusMessage, sizeof(statusMessage), "Selected: %s (click map to place, ESC to cancel)", selectedName);
+                            snprintf(statusMessage, sizeof(statusMessage), "Selected: %s (click map to place, ESC to cancel). Upgrades: 8/9/J/G", selectedName);
                             statusTimer = 1.5f;
                             break;
                         }
@@ -1883,16 +2547,21 @@ int main(void) {
                 }
             }
         } else if (currentMenu == MENU_RESEARCH) {
-            DrawResearchMenu(advancedFarming, metalworking, defense, logistics, commandDrills, currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+            DrawResearchMenu(advancedFarming, metalworking, defense, logistics, commandDrills,
+                            smelterUpgradeLevel, workshopUpgradeLevel, tavernUpgradeLevel, barracksUpgradeLevel,
+                            currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
+                Rectangle panelRect = GetMenuPanelRect(MENU_RESEARCH, SCREEN_WIDTH, SCREEN_HEIGHT);
+                Rectangle closeRect = GetMenuCloseRect(MENU_RESEARCH, SCREEN_WIDTH, SCREEN_HEIGHT);
+                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                    currentMenu = MENU_NONE;
+                }
+            }
         } else if (currentMenu == MENU_SETTINGS) {
             DrawMenuSettings(SCREEN_WIDTH, SCREEN_HEIGHT);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                int panelW = 400;
-                int panelH = 350;
-                int panelX = (SCREEN_WIDTH - panelW) / 2;
-                int panelY = (SCREEN_HEIGHT - panelH) / 2;
-                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
-                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                Rectangle panelRect = GetMenuPanelRect(MENU_SETTINGS, SCREEN_WIDTH, SCREEN_HEIGHT);
+                Rectangle closeRect = GetMenuCloseRect(MENU_SETTINGS, SCREEN_WIDTH, SCREEN_HEIGHT);
                 if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                     currentMenu = MENU_NONE;
                 }
@@ -1900,12 +2569,11 @@ int main(void) {
         } else if (currentMenu == MENU_SAVE) {
             DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                int panelW = 500;
-                int panelH = 400;
-                int panelX = (SCREEN_WIDTH - panelW) / 2;
-                int panelY = (SCREEN_HEIGHT - panelH) / 2;
-                Rectangle panelRect = {(float)panelX, (float)panelY, (float)panelW, (float)panelH};
-                Rectangle closeRect = {(float)(panelX + panelW - 38), (float)(panelY + 10), 24.0f, 24.0f};
+                Rectangle panelRect = GetMenuPanelRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
+                Rectangle closeRect = GetMenuCloseRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
+                int panelW = (int)panelRect.width;
+                int panelX = (int)panelRect.x;
+                int panelY = (int)panelRect.y;
                 if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                     currentMenu = MENU_NONE;
                 } else {

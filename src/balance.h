@@ -53,6 +53,24 @@
 #define FARMER_BONUS_MULTIPLIER 1.2f         // +20% food production with farmers
 #define FARMER_BONUS_WITH_RESEARCH 1.3f      // +30% with advanced farming research
 
+// BUILDING UPGRADE COSTS
+// ============================================================================
+#define SMELTER_UPGRADE_T2_METAL_COST 24
+#define SMELTER_UPGRADE_T2_GOODS_COST 4
+#define SMELTER_UPGRADE_T3_METAL_COST 42
+#define SMELTER_UPGRADE_T3_GOODS_COST 10
+
+#define WORKSHOP_UPGRADE_T2_METAL_COST 20
+#define WORKSHOP_UPGRADE_T2_GOODS_COST 6
+#define WORKSHOP_UPGRADE_T3_METAL_COST 36
+#define WORKSHOP_UPGRADE_T3_GOODS_COST 14
+
+#define TAVERN_UPGRADE_T2_METAL_COST 12
+#define TAVERN_UPGRADE_T2_GOODS_COST 4
+
+#define BARRACKS_UPGRADE_T2_METAL_COST 18
+#define BARRACKS_UPGRADE_T2_GOODS_COST 8
+
 // FOREST GENERATION
 // ============================================================================
 #define FOREST_CLUSTER_COUNT 4               // Number of forest clusters on map
@@ -92,5 +110,32 @@
 #define MEDIEVAL_AGE_VILLAGER_REQ 60
 #define MEDIEVAL_AGE_STABILITY_REQ 90.0f
 #define MEDIEVAL_AGE_BARRACKS_REQ 2
+
+// BALANCE SCENARIOS (TUNING SCAFFOLD)
+// ============================================================================
+// Timed checkpoints to support repeatable balancing passes during playtests.
+// "Pass" currently means 4 out of 5 target metrics are met.
+#define BALANCE_SCENARIO_COUNT 3
+
+#define BALANCE_EARLY_CHECK_SEC 120
+#define BALANCE_EARLY_MIN_VILLAGERS 8
+#define BALANCE_EARLY_MIN_FOOD 20
+#define BALANCE_EARLY_MIN_GATHERERS 2
+#define BALANCE_EARLY_MIN_STABILITY 45.0f
+#define BALANCE_EARLY_EXPECTED_AGE 0
+
+#define BALANCE_MID_CHECK_SEC 360
+#define BALANCE_MID_MIN_VILLAGERS 16
+#define BALANCE_MID_MIN_FOOD 35
+#define BALANCE_MID_MIN_GATHERERS 4
+#define BALANCE_MID_MIN_STABILITY 60.0f
+#define BALANCE_MID_EXPECTED_AGE 1
+
+#define BALANCE_LATE_CHECK_SEC 720
+#define BALANCE_LATE_MIN_VILLAGERS 28
+#define BALANCE_LATE_MIN_FOOD 45
+#define BALANCE_LATE_MIN_GATHERERS 6
+#define BALANCE_LATE_MIN_STABILITY 72.0f
+#define BALANCE_LATE_EXPECTED_AGE 2
 
 #endif // BALANCE_H

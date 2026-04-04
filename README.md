@@ -1,43 +1,60 @@
 # Kingdom Builder (C + raylib)
 
-A beginner-friendly prototype setup for a cozy isometric city-builder.
+Cozy isometric city-builder prototype with multi-age progression, economy chains, combat commands, world events, and mouse-centric UI.
 
 ## Current Status
 
-- Beginner prototype complete.
-- Playable features now include isometric grid rendering, camera controls, hut placement, resource counters, hut costs, and 1-second simulation ticks.
-- One-command build/run flow is available through scripts in the scripts folder.
+- V2 and V3 roadmap work is implemented.
+- Playable systems include:
+  - Economy chain (`ore -> metal -> goods`)
+  - Research + advanced branches
+  - Building upgrades and meta progression perks
+  - Combat waves with archetypes and command controls
+  - Objective chains, onboarding flow, and balance scenario overlay
 
-## What is included
+## Core Gameplay Features
 
-- A minimal C starter in src/main.c
-- Isometric grid rendering
-- Hover highlight
-- Place/remove huts
-- Pan and zoom controls
+- **Ages:** Stone -> Bronze -> Iron -> Medieval
+- **Buildings:** housing, gatherers, roads, campfires, mines, smelters, workshops, taverns, barracks, monuments
+- **Simulation:** villager jobs/policies, seasonal pressure, random world events
+- **Combat:** militia vs barbarian variants, wave archetypes, rally/defense/target priority
+- **Progression:** research, advanced upgrades, objective chains, coronation goal
+- **Persistence:** gameplay save/load + schema safety, plus separate meta progression save
 
 ## Controls
 
-- Pan: W A S D or Arrow keys
-- Zoom: Q (out), E (in)
-- Place hut: Left click
-- Remove hut: Right click
-- Reset map: R
-- Quit: Esc
+### Camera and Placement
 
-## Build Notes (Windows)
+- Pan: `W A S D` or Arrow keys
+- Zoom: `Q` (out), `E` (in)
+- Place building: Left click
+- Remove building: Right click
+- Reset run: `R`
 
-You need raylib installed and available to your compiler.
+### UI and Menus
 
-Example with MinGW (flags may vary by your setup):
+- Mouse-first quick buttons: **Build / Research / Save / Load / Settings**
+- Pause/menu: `Esc`
+- Difficulty selection: mouse click (keyboard still works)
 
-gcc src/main.c -o kingdom_builder -lraylib -lopengl32 -lgdi32 -lwinmm
+### Research and Progression
 
-Then run:
+- Standard research hotkeys: `P`, `M`, `D`
+- Advanced research hotkeys: `L`, `K`, `U`, `T`
+- Objective control: `O` (advance/switch when available)
 
-./kingdom_builder
+### Combat Commands
 
-If the linker fails, it means raylib is not installed or not in your compiler paths yet.
+- Toggle rally mode: `C` then `Ctrl + Left Click` to set rally point
+- Toggle defense zone: `X` then `Alt + Left Click` to set center
+- Target priority cycle: `Tab`
+
+### Debug/Guidance
+
+- Toggle balance scenario panel: `F3`
+- Skip guided onboarding: `J`
+- Hide onboarding hints: `H`
+- Quit game: `Ctrl+Q`
 
 ## Build Script (vcpkg + gcc)
 
@@ -92,6 +109,49 @@ With specific triplet/config:
 
 `./scripts/release-prep.ps1 -Triplet x64-mingw-dynamic -Config Release`
 
+## V3 Changelog Summary (Latest)
+
+- Added biome/resource-cluster map variety (`forests`, `fertile lands`, `ore patches`).
+- Added advanced research branches and tiered building upgrades.
+- Added wave archetypes and barbarian variant diversity.
+- Added objective chains with branching reward paths.
+- Added onboarding v2, UI cohesion pass, palette pass, and stronger feedback/juice.
+- Added meta progression with persistent legacy points and starter perks.
+- Added in-game balance scenario scaffolding + debug panel (`F3`).
+
+## V3 Playtest Checklist
+
+### 1) Setup
+
+1. Build and stage a tester-ready artifact:
+   - `./scripts/release-prep.ps1 -Triplet x64-mingw-dynamic -Config Release`
+2. Quick local iteration (optional for dev repro):
+   - `./scripts/dev-run.ps1 -Triplet x64-mingw-dynamic`
+3. Launch `build\kingdom_builder.exe` for the packaged playtest run.
+
+### 2) Key Test Scenarios
+
+- **Boot + Core Controls:** Launch, pan/zoom, place/remove buildings, reset (`R`), quit (`Esc`).
+- **Economy Loop:** Validate resource spend/gain ticks while placing huts, gatherers, mines, workshops, roads.
+- **Research Flow:** Reach Bronze/Medieval, trigger `P/M/D/L/K/U/T`, confirm completion effects.
+- **Seasonal Pressure:** Run long enough to observe season changes and verify winter food/stability impact behavior.
+- **Save/Load Reliability:** Use menu save/load and quick save/load paths; confirm state restoration.
+- **Combat Variety:** Validate wave archetypes, command controls, and unit variant behavior.
+- **UI Feedback:** Confirm placement, research, command, and objective notifications are clear and non-overlapping.
+
+### 3) Bug Capture Format
+
+Use this format for each issue:
+
+- **Title:** Short action-oriented summary
+- **Build:** commit/date + `x64-mingw-dynamic Release`
+- **Environment:** OS + GPU (if relevant)
+- **Steps to Reproduce:** numbered, deterministic steps
+- **Expected Result:** what should happen
+- **Actual Result:** what happened
+- **Severity:** blocker / major / minor
+- **Evidence:** screenshot/video/log snippet (if available)
+
 ## Next Step
 
-Next up: population simulation, villager states, home assignment, and simple production buildings.
+Recommended next stage: external playtesting, balance iteration from collected reports, and then planning V4 content scope.

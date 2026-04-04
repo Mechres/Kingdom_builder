@@ -16,6 +16,14 @@ typedef enum {
     UNIT_TYPE_BARBARIAN_BRUTE = 3
 } UnitType;
 
+typedef enum {
+    WAVE_ARCHETYPE_NONE = 0,
+    WAVE_ARCHETYPE_SWARM = 1,
+    WAVE_ARCHETYPE_BALANCED = 2,
+    WAVE_ARCHETYPE_BRUTE_HEAVY = 3,
+    WAVE_ARCHETYPE_RAIDER_HEAVY = 4
+} WaveArchetype;
+
 // Unit state
 typedef struct {
     int x, y;                   // Grid position
@@ -49,6 +57,7 @@ typedef struct CombatSystem {
     float defense_radius;       // Defensive zone radius (tiles)
     bool defense_active;        // Defensive command enabled
     int target_priority;        // 0=nearest, 1=weakest, 2=strongest
+    WaveArchetype current_wave_archetype; // Archetype of the latest spawned wave
 } CombatSystem;
 
 // Initialization
@@ -68,5 +77,6 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx);
 int FindNearestEnemyUnit(CombatSystem *combat, int unit_idx, float range);
 bool IsUnitInCombat(CombatSystem *combat, int unit_idx);
 float GetUnitDistance(float x1, float y1, float x2, float y2);
+const char* GetWaveArchetypeName(WaveArchetype archetype);
 
 #endif // COMBAT_H

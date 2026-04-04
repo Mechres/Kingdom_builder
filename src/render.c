@@ -4,6 +4,15 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+static const Color UI_PANEL_BG = {40, 35, 30, 240};
+static const Color UI_PANEL_ACCENT = {200, 150, 80, 255};
+static const Color UI_PANEL_BORDER = {150, 120, 80, 200};
+static const Color UI_TEXT_PRIMARY = {220, 214, 204, 255};
+static const Color UI_STATE_ACTIVE = {150, 114, 68, 255};
+static const Color UI_STATE_ACTIVE_BORDER = {230, 188, 116, 255};
+static const Color UI_STATE_DANGER = {122, 60, 56, 245};
+static const Color UI_STATE_DANGER_BORDER = {220, 120, 112, 240};
+
 void InitializeFloatingTexts(FloatingTextSystem *fts) {
     for (int i = 0; i < MAX_FLOATING_TEXTS; i++) {
         fts->texts[i].active = false;
@@ -235,19 +244,21 @@ void DrawSettingsMenu(GameSettings *settings, int screenWidth, int screenHeight)
     int menuY = (screenHeight - menuHeight) / 2;
     
     DrawRectangle(menuX - 5, menuY - 5, menuWidth + 10, menuHeight + 10, (Color){0, 0, 0, 200});
-    DrawRectangle(menuX, menuY, menuWidth, menuHeight, (Color){40, 40, 60, 255});
+    DrawRectangle(menuX, menuY, menuWidth, menuHeight, UI_PANEL_BG);
+    DrawRectangle(menuX, menuY, menuWidth, 3, UI_PANEL_ACCENT);
+    DrawRectangleLines(menuX, menuY, menuWidth, menuHeight, UI_PANEL_BORDER);
     
-    DrawText("SETTINGS", menuX + 20, menuY + 15, 20, WHITE);
+    DrawText("SETTINGS", menuX + 20, menuY + 15, 20, (Color){238, 200, 124, 255});
     
-    DrawText("Grid Overlay:", menuX + 20, menuY + 50, 14, WHITE);
+    DrawText("Grid Overlay:", menuX + 20, menuY + 50, 14, UI_TEXT_PRIMARY);
     DrawText(settings->gridOverlayEnabled ? "[ON]" : "[OFF]", menuX + 180, menuY + 50, 14, 
-             settings->gridOverlayEnabled ? GREEN : RED);
+             settings->gridOverlayEnabled ? UI_STATE_ACTIVE_BORDER : UI_STATE_DANGER_BORDER);
     
-    DrawText("Sound:", menuX + 20, menuY + 80, 14, WHITE);
+    DrawText("Sound:", menuX + 20, menuY + 80, 14, UI_TEXT_PRIMARY);
     DrawText(settings->soundEnabled ? "[ON]" : "[OFF]", menuX + 180, menuY + 80, 14, 
-             settings->soundEnabled ? GREEN : RED);
+             settings->soundEnabled ? UI_STATE_ACTIVE_BORDER : UI_STATE_DANGER_BORDER);
     
-    DrawText("Press S to close", menuX + 20, menuY + 130, 12, GRAY);
+    DrawText("Press S to close", menuX + 20, menuY + 130, 12, (Color){156, 148, 136, 220});
 }
 
 bool HandleSettingsInput(GameSettings *settings, Vector2 mouse, bool mouseClicked) {
@@ -374,10 +385,10 @@ void DrawCombatUnits(struct CombatSystem *combat, float zoom, Vec2 camOffset) {
         Color unitColor;
         float unitRadius;
         if (u->type == UNIT_TYPE_MILITIA) {
-            unitColor = (Color){50, 120, 200, 255};  // Blue for militia
+            unitColor = (Color){58, 128, 208, 255};
             unitRadius = 4.0f * zoom;
         } else {
-            unitColor = (Color){200, 80, 80, 255};   // Red for barbarians
+            unitColor = (Color){196, 92, 88, 255};
             unitRadius = 3.5f * zoom;
         }
         
@@ -393,13 +404,13 @@ void DrawCombatUnits(struct CombatSystem *combat, float zoom, Vec2 camOffset) {
         float barY = screenPos.y - unitRadius - 8.0f * zoom;
         
         // Background (red)
-        DrawRectangle((int)barX, (int)barY, (int)maxHealthBarWidth, (int)(3.0f * zoom), (Color){100, 40, 40, 200});
+        DrawRectangle((int)barX, (int)barY, (int)maxHealthBarWidth, (int)(3.0f * zoom), UI_STATE_DANGER);
         
         // Health fill (green)
         if (healthPercent > 0.3f) {
-            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), (Color){80, 180, 80, 200});
+            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), UI_STATE_ACTIVE);
         } else {
-            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), (Color){200, 150, 80, 200});
+            DrawRectangle((int)barX, (int)barY, (int)healthBarWidth, (int)(3.0f * zoom), UI_PANEL_ACCENT);
         }
     }
 }
