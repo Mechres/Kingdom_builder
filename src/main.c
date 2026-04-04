@@ -41,6 +41,23 @@ int main(void) {
     bool taverns[MAP_W][MAP_H] = {0};
     bool barracks[MAP_W][MAP_H] = {0};
     bool monuments[MAP_W][MAP_H] = {0};
+    bool forests[MAP_W][MAP_H] = {0};  // Forest tiles boost food production
+    
+    // Initialize forests procedurally (3-5 clusters across the map)
+    srand(12345);  // Deterministic forests for consistency
+    for (int cluster = 0; cluster < 4; cluster++) {
+        int centerX = 5 + (rand() % 20);
+        int centerY = 5 + (rand() % 20);
+        for (int fy = centerY - 2; fy <= centerY + 2; fy++) {
+            for (int fx = centerX - 2; fx <= centerX + 2; fx++) {
+                if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
+                    if (rand() % 3 == 0) {  // 33% chance for forest in area
+                        forests[fx][fy] = true;
+                    }
+                }
+            }
+        }
+    }
 
     Vec2 camOffset = {
         .x = SCREEN_WIDTH * 0.5f,
@@ -204,10 +221,7 @@ int main(void) {
         
         // Update combat system
         int total_resources = food + wood + stone + metal;
-        UpdateCombat(&combat, currentAge, total_resources, dt);
-        
-        // Apply game difficulty modifier to combat difficulty
-        combat.difficulty_multiplier *= difficultyModifier;
+        UpdateCombat(&combat, currentAge, total_resources, difficultyModifier, dt);
 
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
@@ -884,6 +898,26 @@ int main(void) {
             }
 
             int foodProduction = workingGatherers * GATHERER_FOOD_PRODUCTION + campfireCount * CAMPFIRE_FOOD_BONUS;
+            
+            // Check for forest bonus - count gatherers working in forest tiles
+            float forestBonus = 1.0f;
+            int gatherersInForest = 0;
+            for (int i = 0; i < MAX_VILLAGERS; i++) {
+                if (villagers[i].active && villagers[i].hasJob) {
+                    // Check if villager is near a gatherer building
+                    if (gatherers[(int)villagers[i].jobX][(int)villagers[i].jobY]) {
+                        // Check if that tile is in a forest
+                        if (forests[(int)villagers[i].jobX][(int)villagers[i].jobY]) {
+                            gatherersInForest++;
+                        }
+                    }
+                }
+            }
+            if (gatherersInForest > 0) {
+                // Apply forest bonus to all food production
+                forestBonus = FOREST_FOOD_BONUS;
+            }
+            
             if (currentSeason == SEASON_WINTER) {
                 foodProduction = (int)(foodProduction * WINTER_FOOD_PENALTY);
             }
@@ -904,6 +938,9 @@ int main(void) {
                 if (advancedFarming == 2) foodBonus = FARMER_BONUS_WITH_RESEARCH;
                 foodProduction = (int)(foodProduction * foodBonus);
             }
+            
+            // Apply forest bonus last
+            foodProduction = (int)(foodProduction * forestBonus);
             
             food += foodProduction;
             
@@ -1214,6 +1251,11 @@ int main(void) {
                     fill = (Color){229, 208, 170, 255};
                 }
 
+                // Forest tiles - darker green background
+                if (forests[x][y]) {
+                    fill = (Color){134, 156, 102, 255};  // Muted forest green
+                }
+
                 if (gatherers[x][y]) {
                     fill = (Color){187, 214, 157, 255};
                 }
@@ -1420,6 +1462,11 @@ int main(void) {
         
         // Draw combat units (militia and barbarians)
         DrawCombatUnits(&combat, zoom, camOffset);
+        
+        // Draw combat status panel during Medieval Age+
+        if (currentAge >= AGE_MEDIEVAL) {
+            DrawCombatStatusPanel(combat.militia_count, combat.barbarian_count, combat.wave_count, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
         
         // Draw starvation warning
         DrawStarvationWarning(isStarving, food == 0, food, villagerCount, SCREEN_HEIGHT, SCREEN_WIDTH);

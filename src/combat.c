@@ -1,21 +1,16 @@
 #include "combat.h"
+#include "balance.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 
-#define MILITIA_SPAWN_RATE 5        // Ticks between militia spawns per barracks
-#define BARBARIAN_SPAWN_INTERVAL 45 // Initial ticks between barbarian waves
-#define MILITIA_HEALTH 100
-#define MILITIA_DAMAGE 20
-#define MILITIA_SPEED 0.5f          // Tiles per second
-#define BARBARIAN_HEALTH 60
-#define BARBARIAN_DAMAGE 15
-#define BARBARIAN_SPEED 0.33f       // Tiles per second (slower)
+#define MAP_W 30
+#define MAP_H 30
 #define UNIT_ATTACK_COOLDOWN 1.0f   // Seconds between attacks
 
 void InitializeCombatSystem(CombatSystem *combat) {
     combat->unit_count = 0;
-    combat->barbarian_spawn_timer = 0;
+    combat->barbarian_spawn_timer = BARBARIAN_SPAWN_INTERVAL;  // Initialize to spawn interval
     combat->wave_count = 0;
     combat->difficulty_multiplier = 1.0f;
     combat->militia_count = 0;
@@ -142,7 +137,7 @@ int FindNearestEnemyUnit(CombatSystem *combat, int unit_idx, float range) {
 void UpdateUnitMovement(Unit *unit, float dt) {
     if (!unit->alive) return;
     
-    float speed = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_SPEED : BARBARIAN_SPEED;
+    float speed = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_MOVEMENT_SPEED : BARBARIAN_MOVEMENT_SPEED;
     float dx = unit->target_x - unit->sub_x;
     float dy = unit->target_y - unit->sub_y;
     float dist = sqrtf(dx * dx + dy * dy);
@@ -182,20 +177,32 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
     if (target_idx >= 0) {
         Unit *target = &combat->units[target_idx];
         
-        // Apply damage if cooldown expired
+        // Move toward target if out of range
+        if (unit->type == UNIT_TYPE_BARBARIAN) {
+            float dist_to_target = GetUnitDistance(unit->sub_x, unit->sub_y, target->sub_x, target->sub_y);
+            if (dist_to_target > attack_range) {
+                unit->target_x = target->sub_x;
+                unit->target_y = target->sub_y;
+            }
+        }
+        
+        // Apply damage if cooldown expired and in range
         if (unit->attack_cooldown <= 0.0f) {
-            int damage = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_DAMAGE : BARBARIAN_DAMAGE;
-            int scaled_damage = (int)(damage * combat->difficulty_multiplier);
-            
-            target->hp -= scaled_damage;
-            unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
-            unit->is_attacking = true;
-            
-            // Kill if hp <= 0
-            if (target->hp <= 0) {
-                KillUnit(combat, target_idx);
-                unit->is_attacking = false;
-                unit->target_unit_idx = -1;
+            float dist_to_target = GetUnitDistance(unit->sub_x, unit->sub_y, target->sub_x, target->sub_y);
+            if (dist_to_target <= attack_range) {
+                int damage = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_DAMAGE : BARBARIAN_DAMAGE;
+                int scaled_damage = (int)(damage * combat->difficulty_multiplier);
+                
+                target->hp -= scaled_damage;
+                unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
+                unit->is_attacking = true;
+                
+                // Kill if hp <= 0
+                if (target->hp <= 0) {
+                    KillUnit(combat, target_idx);
+                    unit->is_attacking = false;
+                    unit->target_unit_idx = -1;
+                }
             }
         }
         
@@ -206,14 +213,16 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
     }
 }
 
-void UpdateCombat(CombatSystem *combat, int age, int total_resources, float dt) {
+void UpdateCombat(CombatSystem *combat, int age, int total_resources, float difficulty_modifier, float dt) {
     if (age < 3) {  // Medieval age = 3
         combat->combat_active = false;
         return;
     }
     
-    // Calculate difficulty multiplier
-    combat->difficulty_multiplier = 1.0f + (age * 0.2f) + (total_resources / 500.0f);
+    // Calculate difficulty multiplier based on age and settlement wealth
+    // More wealth = stronger/more frequent waves
+    float age_based_mult = 1.0f + (age * 0.2f) + (total_resources / 500.0f);
+    combat->difficulty_multiplier = age_based_mult * difficulty_modifier;
     
     // Update all units
     for (int i = 0; i < combat->unit_count; i++) {
@@ -223,19 +232,39 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float dt) 
         UpdateUnitCombat(combat, i);
     }
     
-    // Handle barbarian spawning
-    combat->barbarian_spawn_timer -= (int)(dt * 60.0f);  // Convert to ticks
+    // Handle barbarian spawning with waves
+    combat->barbarian_spawn_timer--;
     
     if (combat->barbarian_spawn_timer <= 0) {
-        // Spawn 1 barbarian at random edge
-        int edge = rand() % 4;
-        int spawn_x = (edge < 2) ? (edge * 29) : (10 + rand() % 10);
-        int spawn_y = (edge >= 2) ? (edge - 2) * 29 : (10 + rand() % 10);
+        // Spawn wave of barbarians (more in later ages)
+        int wave_size = 1 + (age - 3) / 2;  // Medieval: 1, Classical: 1-2, etc
         
-        SpawnBarbarian(combat, spawn_x, spawn_y);
+        for (int i = 0; i < wave_size; i++) {
+            // Spawn at random map edge
+            int edge = rand() % 4;
+            int spawn_x = 0, spawn_y = 0;
+            
+            if (edge == 0) {
+                spawn_x = rand() % MAP_W;
+                spawn_y = 0;
+            } else if (edge == 1) {
+                spawn_x = rand() % MAP_W;
+                spawn_y = MAP_H - 1;
+            } else if (edge == 2) {
+                spawn_x = 0;
+                spawn_y = rand() % MAP_H;
+            } else {
+                spawn_x = MAP_W - 1;
+                spawn_y = rand() % MAP_H;
+            }
+            
+            SpawnBarbarian(combat, spawn_x, spawn_y);
+        }
         
-        // Reset spawn timer (decreases as difficulty increases)
-        int spawn_interval = (int)(BARBARIAN_SPAWN_INTERVAL / combat->difficulty_multiplier);
+        // Reset spawn timer (decreases with difficulty)
+        // Normal: ~40 ticks between waves, Hard: ~25 ticks
+        int spawn_interval = (int)(BARBARIAN_SPAWN_INTERVAL / (combat->difficulty_multiplier * 0.6f));
+        spawn_interval = (spawn_interval < 15) ? 15 : spawn_interval;  // Minimum 15 ticks between waves
         combat->barbarian_spawn_timer = spawn_interval;
     }
     

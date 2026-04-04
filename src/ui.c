@@ -723,3 +723,38 @@ void InitializeUI(void) {
     // Initialize any UI-related resources here
     // Currently empty, but reserved for future initialization
 }
+
+void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, int screenWidth, int screenHeight) {
+    // Draw in bottom-right corner
+    int panelWidth = 240;
+    int panelHeight = 100;
+    int panelX = screenWidth - panelWidth - 10;
+    int panelY = screenHeight - panelHeight - 10;
+    
+    Rectangle panel = {(float)panelX, (float)panelY, (float)panelWidth, (float)panelHeight};
+    
+    // Draw panel background
+    DrawRectangleRounded(panel, 0.1f, 6, (Color){40, 35, 30, 240});
+    DrawRectangleRoundedLines(panel, 0.1f, 6, (Color){150, 120, 80, 200});
+    
+    // Draw accent bar at top
+    DrawRectangle(panelX, panelY, panelWidth, 3, (Color){200, 150, 80, 255});
+    
+    // Draw combat status
+    int textX = panelX + 12;
+    int textY = panelY + 12;
+    
+    DrawText("COMBAT STATUS", textX, textY, 14, (Color){255, 200, 100, 255});
+    
+    // Militia count (blue indicator)
+    DrawCircle(textX + 3, textY + 30, 3, (Color){50, 120, 200, 255});
+    DrawText(TextFormat("Militia: %d", militiaCount), textX + 12, textY + 24, 12, (Color){200, 200, 200, 255});
+    
+    // Barbarian count (red indicator)
+    DrawCircle(textX + 3, textY + 48, 3, (Color){200, 80, 80, 255});
+    DrawText(TextFormat("Enemies: %d", barbarianCount), textX + 12, textY + 42, 12, (Color){200, 200, 200, 255});
+    
+    // Wave count (gold indicator)
+    DrawCircle(textX + 3, textY + 66, 3, (Color){200, 150, 80, 255});
+    DrawText(TextFormat("Wave: %d", waveCount), textX + 12, textY + 60, 12, (Color){200, 200, 200, 255});
+}

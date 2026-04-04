@@ -50,7 +50,7 @@ void SpawnBarbarian(CombatSystem *combat, int grid_x, int grid_y);
 void KillUnit(CombatSystem *combat, int unit_idx);
 
 // Updates
-void UpdateCombat(CombatSystem *combat, int age, int total_resources, float dt);
+void UpdateCombat(CombatSystem *combat, int age, int total_resources, float difficulty_modifier, float dt);
 void UpdateUnitMovement(Unit *unit, float dt);
 void UpdateUnitCombat(CombatSystem *combat, int unit_idx);
 

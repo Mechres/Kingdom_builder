@@ -12,6 +12,7 @@
 #define CAMPFIRE_FOOD_BONUS 1                // Additional food from each campfire
 #define BASE_WOOD_GENERATION 1               // Base wood per tick (modified by difficulty)
 #define BASE_STONE_GENERATION 1              // Base stone per tick (modified by difficulty)
+#define FOREST_FOOD_BONUS 1.5f               // Food production multiplier in forests (1.5x = +50% bonus)
 
 // RESOURCE CONSUMPTION (per tick)
 // ============================================================================

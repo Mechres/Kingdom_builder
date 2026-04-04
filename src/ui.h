@@ -57,6 +57,7 @@ void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerC
 void DrawAgeAdvanceButton(Age currentAge, bool canAdvance, int screenW, int screenH);
 void DrawAgeUpScreen(bool showScreen, const char* title, const char* subtitle, Rectangle continueBtn, int screenW, int screenH);
 void DrawVictoryScreen(bool hasWon, SettlementStats stats, int screenW, int screenH);
+void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, int screenWidth, int screenHeight);
 
 // Menu system
 void DrawDifficultyMenu(int screenW, int screenH);
