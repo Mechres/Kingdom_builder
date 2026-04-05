@@ -3,6 +3,7 @@
 
 #include "raylib.h"
 #include "sim.h"
+#include "save.h"
 
 // Menu state enum
 typedef enum {
@@ -15,6 +16,11 @@ typedef enum {
     MENU_SAVE = 6
 } MenuState;
 
+typedef enum {
+    UI_TEXT_SCALE_DEFAULT = 0,
+    UI_TEXT_SCALE_LARGE = 1
+} UITextScalePreset;
+
 // UI state structures
 typedef struct {
     char text[96];
@@ -24,6 +30,7 @@ typedef struct {
 typedef struct {
     int huts, gatherers, campfires, roads, mines, workshops;
     int workingGatherers, villagerCount, population;
+    int specNone, specFarmer, specMiner, specSmith, specGuard;
 } SettlementStats;
 
 typedef struct {
@@ -66,6 +73,14 @@ void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalwork
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight);
 Rectangle GetSettlementPanelRect(int screenWidth, int screenHeight);
 Rectangle GetSettlementPanelCloseRect(int screenWidth, int screenHeight);
+Rectangle GetSettlementPanelReopenRect(int screenWidth, int screenHeight);
+Rectangle GetInfoPanelRect(int screenWidth, int screenHeight);
+Rectangle GetInfoPanelCloseRect(int screenWidth, int screenHeight);
+Rectangle GetInfoPanelReopenRect(int screenWidth, int screenHeight);
+void DrawInfoPanel(const char* objectiveTitle, const char* objectiveProgress, bool objectiveComplete,
+                   int militiaCount, int barbarianCount, int waveCount, const char *waveTypeText,
+                   int guardCount, int spearCount, int skirmisherCount, const char *counterplayHint,
+                   int screenWidth, int screenHeight);
 void DrawBuildMenuBar(void);
 
 // Tooltip system
@@ -88,10 +103,16 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       int logisticsConnected, int logisticsStrained, int logisticsIsolated,
+                       int logisticsDroppedFood, int logisticsDroppedOre, int logisticsDroppedGoods,
                        int smelterUpgradeLevel, int workshopUpgradeLevel,
                        int tavernUpgradeLevel, int barracksUpgradeLevel,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        bool rallyActive, bool defenseActive, int targetPriority,
+                       int guardCount, int spearCount, int skirmisherCount,
+                       const char *counterplayHint,
+                       int territoryCoreTiles, int territoryFrontierTiles,
+                       float territoryProdBonusPct, float territoryDefenseBonusPct,
                        Age age, int screenWidth, int screenHeight);
 
 // Game state screens
@@ -108,12 +129,16 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int lo
                       int smelterUpgradeLevel, int workshopUpgradeLevel, int tavernUpgradeLevel, int barracksUpgradeLevel,
                       Age currentAge, int screenW, int screenH);
 void DrawMenuSettings(int screenW, int screenH);
-void DrawSaveLoadMenu(int screenW, int screenH);
+bool HandleMenuSettingsClick(Vector2 mouse, int screenW, int screenH);
+void DrawSaveLoadMenu(int screenW, int screenH, const SaveSlotMetadata slotMeta[MAX_SAVE_SLOTS], int hoveredSlot, bool hoverIsSave, const char *actionHint);
 MenuState HandleMenuInput(MenuState currentMenu);
 Rectangle GetMenuPanelRect(MenuState menu, int screenW, int screenH);
 Rectangle GetMenuCloseRect(MenuState menu, int screenW, int screenH);
 
 // Initialize UI system
 void InitializeUI(void);
+void SetUITextScalePreset(UITextScalePreset preset);
+UITextScalePreset GetUITextScalePreset(void);
+float GetUITextScale(void);
 
 #endif // UI_H

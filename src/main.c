@@ -56,7 +56,7 @@ typedef struct {
     int totalMetrics;
 } BalanceScenarioResult;
 
-#define OBJECTIVE_CHAIN_COUNT 2
+#define OBJECTIVE_CHAIN_COUNT 3
 
 static const ObjectiveChainDefinition kObjectiveChains[OBJECTIVE_CHAIN_COUNT] = {
     {
@@ -74,6 +74,15 @@ static const ObjectiveChainDefinition kObjectiveChains[OBJECTIVE_CHAIN_COUNT] = 
             {.title = "Raise Militia", .metric = OBJECTIVE_METRIC_MILITIA, .target = 10, .rewardGoods = 0, .rewardMetal = 8, .rewardStability = 0.0f},
             {.title = "Armory Stockpile", .metric = OBJECTIVE_METRIC_METAL, .target = 55, .rewardGoods = 2, .rewardMetal = 6, .rewardStability = 0.0f},
             {.title = "War Readiness", .metric = OBJECTIVE_METRIC_STABILITY, .target = 72, .rewardGoods = 8, .rewardMetal = 4, .rewardStability = 6.0f}
+        },
+        .stepCount = 3
+    },
+    {
+        .name = "Frontier Accord",
+        .steps = {
+            {.title = "Secure Supply Lines", .metric = OBJECTIVE_METRIC_GOODS, .target = 28, .rewardGoods = 3, .rewardMetal = 6, .rewardStability = 0.0f},
+            {.title = "Raise Border Watch", .metric = OBJECTIVE_METRIC_MILITIA, .target = 14, .rewardGoods = 0, .rewardMetal = 8, .rewardStability = 3.0f},
+            {.title = "Hold the Frontier", .metric = OBJECTIVE_METRIC_STABILITY, .target = 82, .rewardGoods = 12, .rewardMetal = 10, .rewardStability = 5.0f}
         },
         .stepCount = 3
     }
@@ -118,6 +127,24 @@ static void EmitCenterFeedback(FloatingTextSystem *floatingTexts, ParticleSystem
     EmitTileFeedback(floatingTexts, particles, fx, fy, text, textColor, particleColor, 8, 1.0f);
 }
 
+static int ComputeSafeLoss(int stock, int minLoss, int maxLoss, float maxPct) {
+    if (stock <= 0) {
+        return 0;
+    }
+    int loss = GetRandomValue(minLoss, maxLoss);
+    int cap = (int)(stock * maxPct);
+    if (cap < 1) {
+        cap = 1;
+    }
+    if (loss > cap) {
+        loss = cap;
+    }
+    if (loss > stock) {
+        loss = stock;
+    }
+    return loss;
+}
+
 static const BalanceScenarioDef kBalanceScenarios[BALANCE_SCENARIO_COUNT] = {
     {"Early Settlement", BALANCE_EARLY_CHECK_SEC, BALANCE_EARLY_MIN_VILLAGERS, BALANCE_EARLY_MIN_FOOD, BALANCE_EARLY_MIN_GATHERERS, BALANCE_EARLY_MIN_STABILITY, (Age)BALANCE_EARLY_EXPECTED_AGE},
     {"Mid Expansion", BALANCE_MID_CHECK_SEC, BALANCE_MID_MIN_VILLAGERS, BALANCE_MID_MIN_FOOD, BALANCE_MID_MIN_GATHERERS, BALANCE_MID_MIN_STABILITY, (Age)BALANCE_MID_EXPECTED_AGE},
@@ -144,6 +171,26 @@ static int CountScenarioMetricsMet(const BalanceScenarioDef *scenario, int villa
     return passed;
 }
 
+static float GetAgeFoodConsumptionMultiplier(Age age) {
+    switch (age) {
+        case AGE_STONE: return AGE_FOOD_CONSUMPTION_STONE;
+        case AGE_BRONZE: return AGE_FOOD_CONSUMPTION_BRONZE;
+        case AGE_IRON: return AGE_FOOD_CONSUMPTION_IRON;
+        case AGE_MEDIEVAL: return AGE_FOOD_CONSUMPTION_MEDIEVAL;
+        default: return AGE_FOOD_CONSUMPTION_BRONZE;
+    }
+}
+
+static float GetAgeBuildingUpkeepMultiplier(Age age) {
+    switch (age) {
+        case AGE_STONE: return AGE_BUILDING_UPKEEP_STONE;
+        case AGE_BRONZE: return AGE_BUILDING_UPKEEP_BRONZE;
+        case AGE_IRON: return AGE_BUILDING_UPKEEP_IRON;
+        case AGE_MEDIEVAL: return AGE_BUILDING_UPKEEP_MEDIEVAL;
+        default: return AGE_BUILDING_UPKEEP_BRONZE;
+    }
+}
+
 static const Color TILE_BASE = {208, 192, 164, 255};
 static const Color TILE_BORDER = {144, 122, 94, 255};
 static const Color TILE_HOVER = {228, 210, 176, 255};
@@ -165,6 +212,8 @@ static const Color PREVIEW_WARNING_FILL = {202, 152, 86, 98};
 static const Color PREVIEW_WARNING_BORDER = {146, 96, 42, 212};
 static const Color PREVIEW_INVALID_FILL = {184, 86, 84, 100};
 static const Color PREVIEW_INVALID_BORDER = {130, 54, 52, 214};
+static const Color TERRITORY_CORE_OVERLAY = {84, 198, 134, 72};
+static const Color TERRITORY_FRONTIER_OVERLAY = {214, 182, 102, 56};
 
 int main(void) {
     SetConfigFlags(FLAG_VSYNC_HINT);  // Enable vsync
@@ -197,6 +246,7 @@ int main(void) {
     bool forests[MAP_W][MAP_H] = {0};  // Forest tiles boost food production
     bool orePatches[MAP_W][MAP_H] = {0};
     bool fertileLands[MAP_W][MAP_H] = {0};
+    TerritoryZone territoryZones[MAP_W][MAP_H] = {0};
     
     // Initialize forests procedurally using balance constants
     srand(12345);  // Deterministic forests for consistency
@@ -256,6 +306,19 @@ int main(void) {
     int workshopOutput = 0;
     bool smelterBlocked = false;
     bool workshopBlocked = false;
+    int territoryCoreBuildings = 0;
+    int territoryFrontierBuildings = 0;
+    int territoryOutsideBuildings = 0;
+    int territoryCoreTiles = 0;
+    int territoryFrontierTiles = 0;
+    float territoryProductionBonusPct = 0.0f;
+    float territoryDefenseBonusPct = 0.0f;
+    int logisticsConnected = 0;
+    int logisticsStrained = 0;
+    int logisticsIsolated = 0;
+    int logisticsDroppedFood = 0;
+    int logisticsDroppedOre = 0;
+    int logisticsDroppedGoods = 0;
     int tavernOutput = 0;
     int barracksOutput = 0;
     int monumentProgress = 0;
@@ -264,6 +327,7 @@ int main(void) {
     int objectiveStepIndex = 0;
     bool objectiveStepComplete = false;
     bool objectiveChainFinished = false;
+    bool frontierDoctrineUnlocked = false;
     bool rewardedBronzeAge = false;
     bool rewardedIronAge = false;
     bool rewardedMedievalAge = false;
@@ -272,6 +336,7 @@ int main(void) {
     float eventOreMult = 1.0f;
     float eventStabilityDelta = 0.0f;
     float eventEffectTimer = 0.0f;
+    int eventObjectivePulse = 0;
     int elapsedSeconds = 0;
     bool showBalanceDebug = false;
     int activeScenarioIndex = 0;
@@ -305,7 +370,7 @@ int main(void) {
     bool commandMidNotified = false;
     const float RESEARCH_COST = 500.0f;  // Metal cost for research per 10 seconds
     
-    char statusMessage[96] = "Press ESC to open menu system. (Ctrl+Q to quit)";
+    char statusMessage[196] = "Press ESC to open menu system. (Ctrl+Q to quit)";
     float statusTimer = 5.0f;
     bool isStarving = false;
     float stability = 50.0f;
@@ -314,9 +379,14 @@ int main(void) {
     bool hasWon = false;
     bool shouldQuit = false;  // Custom quit flag instead of relying on WindowShouldClose() for ESC
     bool showSettlementPanel = true;
+    bool showInfoPanel = true;
     
     // Menu system
     MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
+    SaveSlotMetadata saveSlotMeta[MAX_SAVE_SLOTS] = {0};
+    int saveMenuHoveredSlot = -1;
+    bool saveMenuHoverIsSave = true;
+    char saveMenuActionHint[180] = "";
     GameDifficulty gameDifficulty = DIFFICULTY_NORMAL;
     float difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
     Age currentAge = AGE_STONE;
@@ -495,10 +565,18 @@ int main(void) {
         // Update placement animations
         UpdatePlacementAnims(&placementAnims, dt);
          
-        // Update combat system
-        int total_resources = food + wood + stone + metal;
-        UpdateCombat(&combat, currentAge, total_resources, difficultyModifier, dt);
-
+        BuildTerritoryMap(campfires, territoryZones);
+        territoryCoreTiles = 0;
+        territoryFrontierTiles = 0;
+        for (int ty = 0; ty < MAP_H; ty++) {
+            for (int tx = 0; tx < MAP_W; tx++) {
+                if (territoryZones[tx][ty] == TERRITORY_ZONE_CORE) {
+                    territoryCoreTiles++;
+                } else if (territoryZones[tx][ty] == TERRITORY_ZONE_FRONTIER) {
+                    territoryFrontierTiles++;
+                }
+            }
+        }
         Vector2 mouse = GetMousePosition();
         Vector2 hovered = ScreenToGrid(mouse.x, mouse.y, zoom, camOffset);
         QuickActionButtons quickButtons = InitializeQuickActionButtons(SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -527,10 +605,35 @@ int main(void) {
                 quickActionClicked = true;
             }
         }
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE && showSettlementPanel) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+            Rectangle settlementPanelRect = GetSettlementPanelRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             Rectangle settlementCloseRect = GetSettlementPanelCloseRect(SCREEN_WIDTH, SCREEN_HEIGHT);
-            if (CheckCollisionPointRec(mouse, settlementCloseRect)) {
-                showSettlementPanel = false;
+            Rectangle settlementReopenRect = GetSettlementPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+            Rectangle infoPanelRect = GetInfoPanelRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+            Rectangle infoCloseRect = GetInfoPanelCloseRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+            Rectangle infoReopenRect = GetInfoPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+
+            if (showSettlementPanel) {
+                if (CheckCollisionPointRec(mouse, settlementCloseRect)) {
+                    showSettlementPanel = false;
+                    quickActionClicked = true;
+                } else if (CheckCollisionPointRec(mouse, settlementPanelRect)) {
+                    quickActionClicked = true;
+                }
+            } else if (CheckCollisionPointRec(mouse, settlementReopenRect)) {
+                showSettlementPanel = true;
+                quickActionClicked = true;
+            }
+
+            if (showInfoPanel) {
+                if (CheckCollisionPointRec(mouse, infoCloseRect)) {
+                    showInfoPanel = false;
+                    quickActionClicked = true;
+                } else if (CheckCollisionPointRec(mouse, infoPanelRect)) {
+                    quickActionClicked = true;
+                }
+            } else if (CheckCollisionPointRec(mouse, infoReopenRect)) {
+                showInfoPanel = true;
                 quickActionClicked = true;
             }
         }
@@ -596,6 +699,15 @@ int main(void) {
             } else if (workshops[hoverGx][hoverGy]) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Workshop L%d: consumes metal into goods", workshopUpgradeLevel);
+            } else if (territoryZones[hoverGx][hoverGy] == TERRITORY_ZONE_CORE) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Territory Core: +10%% local production, stronger militia defense");
+            } else if (territoryZones[hoverGx][hoverGy] == TERRITORY_ZONE_FRONTIER) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Territory Frontier: +3%% local production");
+            } else if (territoryZones[hoverGx][hoverGy] == TERRITORY_ZONE_OUTSIDE) {
+                showTileTip = true;
+                snprintf(tileTip, sizeof(tileTip), "Outside territory: -12%% local production until expanded");
             } else if (hoverRule == PLACE_BLOCKED_VILLAGER) {
                 showTileTip = true;
                 snprintf(tileTip, sizeof(tileTip), "Blocked: villager on tile");
@@ -955,8 +1067,10 @@ int main(void) {
             showAgeUpScreen = false;
             if (currentAge == AGE_BRONZE) {
                 snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            } else if (currentAge == AGE_IRON) {
+                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: industry now adds food/stability pressure.");
             } else {
-                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: advanced systems are now available.");
+                snprintf(statusMessage, sizeof(statusMessage), "Medieval Age started: armies add extra food overhead.");
             }
             statusTimer = 2.4f;
         }
@@ -964,8 +1078,10 @@ int main(void) {
             showAgeUpScreen = false;
             if (currentAge == AGE_BRONZE) {
                 snprintf(statusMessage, sizeof(statusMessage), "Bronze Age started: new unlocks coming soon.");
+            } else if (currentAge == AGE_IRON) {
+                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: industry now adds food/stability pressure.");
             } else {
-                snprintf(statusMessage, sizeof(statusMessage), "Iron Age started: advanced systems are now available.");
+                snprintf(statusMessage, sizeof(statusMessage), "Medieval Age started: armies add extra food overhead.");
             }
             statusTimer = 2.4f;
         }
@@ -1049,6 +1165,24 @@ int main(void) {
         int tavernCount = counts.taverns;
         int barracksCount = counts.barracks;
         int monumentCount = counts.monuments;
+        territoryCoreBuildings = 0;
+        territoryFrontierBuildings = 0;
+        territoryOutsideBuildings = 0;
+        for (int by = 0; by < MAP_H; by++) {
+            for (int bx = 0; bx < MAP_W; bx++) {
+                if (!(huts[bx][by] || gatherers[bx][by] || mines[bx][by] || workshops[bx][by] || smelters[bx][by] || taverns[bx][by] || barracks[bx][by] || monuments[bx][by])) {
+                    continue;
+                }
+                TerritoryZone zone = territoryZones[bx][by];
+                if (zone == TERRITORY_ZONE_CORE) {
+                    territoryCoreBuildings++;
+                } else if (zone == TERRITORY_ZONE_FRONTIER) {
+                    territoryFrontierBuildings++;
+                } else {
+                    territoryOutsideBuildings++;
+                }
+            }
+        }
         
         int population = hutCount * 2;
         int storageCap = 40 + hutCount * 5 + campfireCount * 30;
@@ -1057,6 +1191,22 @@ int main(void) {
         bool hasWorkshop = (workshopCount > 0);
         bool hasBarracks = (barracksCount > 0);
         bool hasMilitia = (combat.militia_count > 0);
+        int totalTerritoryProducers = territoryCoreBuildings + territoryFrontierBuildings + territoryOutsideBuildings;
+        if (totalTerritoryProducers > 0) {
+            float territoryWeighted = territoryCoreBuildings * 0.10f + territoryFrontierBuildings * 0.03f - territoryOutsideBuildings * 0.12f;
+            territoryProductionBonusPct = (territoryWeighted / (float)totalTerritoryProducers) * 100.0f;
+        } else {
+            territoryProductionBonusPct = 0.0f;
+        }
+        int territoryInfluenceScore = territoryCoreBuildings * 3 + territoryFrontierBuildings;
+        territoryDefenseBonusPct = territoryInfluenceScore * 0.25f;
+        if (territoryDefenseBonusPct > 20.0f) {
+            territoryDefenseBonusPct = 20.0f;
+        }
+
+        // Update combat system after territory data is up-to-date
+        int total_resources = food + wood + stone + metal;
+        UpdateCombat(&combat, currentAge, total_resources, difficultyModifier, territoryDefenseBonusPct * 0.01f, dt);
 
         // Handle research activation from RESEARCH menu (1-3 keys)
         if (currentMenu == MENU_RESEARCH) {
@@ -1204,8 +1354,12 @@ int main(void) {
         
         // Quick Save: Ctrl+S (saves to slot 0 without opening menu)
         if (!showAgeUpScreen && currentMenu == MENU_NONE && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S)) {
-            SaveGameToSlot(0);
-            snprintf(statusMessage, sizeof(statusMessage), "⚡ Quick saved to slot 1");
+            if (SaveGameToSlot(0, currentAge, food, wood, stone, metal, stability,
+                               huts, gatherers, campfires, roads, mines, workshops, villagers)) {
+                snprintf(statusMessage, sizeof(statusMessage), "⚡ Quick saved to slot 1");
+            } else {
+                snprintf(statusMessage, sizeof(statusMessage), "Quick save failed: %s", GetLastSlotError());
+            }
             statusTimer = 1.5f;
         }
 
@@ -1249,6 +1403,12 @@ int main(void) {
             workshopOutput = 0;
             smelterBlocked = false;
             workshopBlocked = false;
+            logisticsConnected = 0;
+            logisticsStrained = 0;
+            logisticsIsolated = 0;
+            logisticsDroppedFood = 0;
+            logisticsDroppedOre = 0;
+            logisticsDroppedGoods = 0;
             tavernOutput = 0;
             barracksOutput = 0;
             tickCount = 0;
@@ -1274,6 +1434,8 @@ int main(void) {
             objectiveStepIndex = 0;
             objectiveStepComplete = false;
             objectiveChainFinished = false;
+            frontierDoctrineUnlocked = false;
+            eventObjectivePulse = 0;
             rewardedBronzeAge = false;
             rewardedIronAge = false;
             rewardedMedievalAge = false;
@@ -1321,6 +1483,8 @@ int main(void) {
                 objectiveStepIndex = 0;
                 objectiveStepComplete = false;
                 objectiveChainFinished = false;
+                frontierDoctrineUnlocked = false;
+                eventObjectivePulse = 0;
                 rewardedBronzeAge = false;
                 rewardedIronAge = false;
                 rewardedMedievalAge = false;
@@ -1459,6 +1623,55 @@ int main(void) {
                     EmitCenterFeedback(&floatingTexts, &particles, TextFormat("Objective: %s", activeChain->name), (Color){205, 220, 255, 255}, (Color){150, 170, 220, 220});
                 }
             }
+            if (IsKeyPressed(KEY_V) && frontierDoctrineUnlocked) {
+                int localGuardSpecialists = 0;
+                for (int i = 0; i < MAX_VILLAGERS; i++) {
+                    if (villagers[i].active && villagers[i].specialization == VILLAGER_SPECIALIZATION_GUARD) {
+                        localGuardSpecialists++;
+                    }
+                }
+                bool frontierAccordActive = (objectiveChainIndex == 2);
+                bool frontierAccordFinalStep = frontierAccordActive && (objectiveStepIndex == 2) && !objectiveChainFinished;
+                int doctrineGoodsCost = FRONTIER_DOCTRINE_GOODS_COST_BASE + (logistics >= 4 ? 2 : 0);
+                float doctrineStability = FRONTIER_DOCTRINE_STABILITY_BASE;
+                if (logistics >= 2) doctrineStability += 0.6f;
+                if (frontierAccordFinalStep) doctrineStability += 1.2f;
+                doctrineStability += localGuardSpecialists * FRONTIER_DOCTRINE_GUARD_BONUS;
+                if (territoryDefenseBonusPct >= 8.0f) doctrineStability += FRONTIER_DOCTRINE_TERRITORY_BONUS;
+
+                if (goods < doctrineGoodsCost) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Frontier Doctrine needs %d goods", doctrineGoodsCost);
+                    statusTimer = 2.0f;
+                } else if (logisticsConnected <= 0 && territoryCoreTiles <= 0) {
+                    snprintf(statusMessage, sizeof(statusMessage), "Frontier Doctrine needs connected logistics or core territory");
+                    statusTimer = 2.2f;
+                } else {
+                    goods -= doctrineGoodsCost;
+                    stability += doctrineStability;
+                    if (stability > 100.0f) stability = 100.0f;
+
+                    int spawnedSupport = 0;
+                    if (barracksCount > 0 && (combat.wave_count > 0 || frontierAccordFinalStep)) {
+                        for (int by = 0; by < MAP_H && spawnedSupport < 2; by++) {
+                            for (int bx = 0; bx < MAP_W && spawnedSupport < 2; bx++) {
+                                if (!barracks[bx][by]) continue;
+                                SpawnMilitia(&combat, bx, by);
+                                spawnedSupport++;
+                                if (!(barracksUpgradeLevel >= 2 || commandDrills == 4)) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    eventObjectivePulse += 1;
+                    snprintf(statusMessage, sizeof(statusMessage),
+                             "Frontier Doctrine: -%d goods, +%.1f stability%s",
+                             doctrineGoodsCost, doctrineStability,
+                             spawnedSupport > 0 ? ", militia rallied" : "");
+                    statusTimer = 2.8f;
+                    EmitCenterFeedback(&floatingTexts, &particles, "Frontier Doctrine", (Color){165, 228, 255, 255}, (Color){118, 180, 228, 225});
+                }
+            }
         }
         
         if (!showAgeUpScreen && currentMenu == MENU_NONE && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -1544,10 +1757,19 @@ int main(void) {
             tickAccumulator -= 1.0f;
             tickCount++;
             elapsedSeconds++;
+            if (eventObjectivePulse > 0 && (tickCount % 2 == 0)) {
+                eventObjectivePulse--;
+            }
             smelterOutput = 0;
             workshopOutput = 0;
             smelterBlocked = false;
             workshopBlocked = false;
+            logisticsConnected = 0;
+            logisticsStrained = 0;
+            logisticsIsolated = 0;
+            logisticsDroppedFood = 0;
+            logisticsDroppedOre = 0;
+            logisticsDroppedGoods = 0;
             tavernOutput = 0;
             barracksOutput = 0;
 
@@ -1562,10 +1784,32 @@ int main(void) {
             if (currentAge >= AGE_BRONZE) {
                 stone += (int)(BASE_STONE_GENERATION * difficultyModifier);
             }
-
             int foodProduction = workingGatherers * GATHERER_FOOD_PRODUCTION + campfireCount * CAMPFIRE_FOOD_BONUS;
             if (logistics == 2) {
                 foodProduction = (int)(foodProduction * 1.15f);
+            }
+            int gatheredConnected = 0;
+            int gatheredStrained = 0;
+            int gatheredIsolated = 0;
+            int gatherersCore = 0;
+            int gatherersFrontier = 0;
+            int gatherersOutside = 0;
+            float gathererLogisticsFactor = ComputeBuildingLogisticsFactor(
+                gatherers, campfires, roads, &gatheredConnected, &gatheredStrained, &gatheredIsolated
+            );
+            float gathererTerritoryFactor = ComputeTerritoryProductionFactor(
+                gatherers, campfires, &gatherersCore, &gatherersFrontier, &gatherersOutside
+            );
+            logisticsConnected += gatheredConnected;
+            logisticsStrained += gatheredStrained;
+            logisticsIsolated += gatheredIsolated;
+            int baselineFoodProduction = foodProduction;
+            foodProduction = (int)(foodProduction * gathererLogisticsFactor * gathererTerritoryFactor);
+            territoryCoreBuildings = gatherersCore;
+            territoryFrontierBuildings = gatherersFrontier;
+            territoryOutsideBuildings = gatherersOutside;
+            if (baselineFoodProduction > foodProduction) {
+                logisticsDroppedFood += (baselineFoodProduction - foodProduction);
             }
             
             // Check for forest bonus - count gatherers working in forest tiles
@@ -1592,7 +1836,7 @@ int main(void) {
                 forestBonus = FOREST_FOOD_BONUS;
             }
             if (gatherersInFertile > 0) {
-                fertileBonus = 1.25f;
+                fertileBonus = FERTILE_LAND_FOOD_BONUS;
             }
             
             if (currentSeason == SEASON_WINTER) {
@@ -1600,12 +1844,14 @@ int main(void) {
             }
             
             // Calculate specialist bonuses
-            int farmerCount = 0, minerCount = 0, scholarCount = 0;
+            int noneCount = 0, farmerCount = 0, minerCount = 0, smithCount = 0, guardCount = 0;
             for (int i = 0; i < MAX_VILLAGERS; i++) {
                 if (villagers[i].active) {
-                    if (villagers[i].type == VILLAGER_TYPE_FARMER) farmerCount++;
-                    else if (villagers[i].type == VILLAGER_TYPE_MINER) minerCount++;
-                    else if (villagers[i].type == VILLAGER_TYPE_SCHOLAR) scholarCount++;
+                    if (villagers[i].specialization == VILLAGER_SPECIALIZATION_FARMER) farmerCount++;
+                    else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_MINER) minerCount++;
+                    else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_SMITH) smithCount++;
+                    else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_GUARD) guardCount++;
+                    else noneCount++;
                 }
             }
             
@@ -1654,12 +1900,38 @@ int main(void) {
                 }
             }
             oreProduction += minesOnOrePatches;
+            int minedConnected = 0;
+            int minedStrained = 0;
+            int minedIsolated = 0;
+            int minesCore = 0;
+            int minesFrontier = 0;
+            int minesOutside = 0;
+            float mineLogisticsFactor = ComputeBuildingLogisticsFactor(
+                mines, campfires, roads, &minedConnected, &minedStrained, &minedIsolated
+            );
+            float mineTerritoryFactor = ComputeTerritoryProductionFactor(
+                mines, campfires, &minesCore, &minesFrontier, &minesOutside
+            );
+            logisticsConnected += minedConnected;
+            logisticsStrained += minedStrained;
+            logisticsIsolated += minedIsolated;
+            int baselineOreProduction = oreProduction;
+            oreProduction = (int)(oreProduction * mineLogisticsFactor * mineTerritoryFactor);
+            territoryCoreBuildings += minesCore;
+            territoryFrontierBuildings += minesFrontier;
+            territoryOutsideBuildings += minesOutside;
+            if (baselineOreProduction > oreProduction) {
+                logisticsDroppedOre += (baselineOreProduction - oreProduction);
+            }
             if (oreProduction < 0) oreProduction = 0;
             ore += oreProduction;
 
             // Smelter production: converts ore + wood into metal
             if (smelterCount > 0) {
                 int smeltProduction = smelterCount * smelterUpgradeLevel;
+                if (smithCount > 0) {
+                    smeltProduction += smithCount / 3;
+                }
                 if (logistics == 2) {
                     smeltProduction += smelterCount / 2;
                 }
@@ -1696,10 +1968,34 @@ int main(void) {
                     if (metal >= workshopDemand) {
                         metal -= workshopDemand;
                         int producedGoods = workshopCycles;
+                        if (smithCount > 0) producedGoods += smithCount / 4;
                         if (workshopUpgradeLevel >= 2) producedGoods += workshopCount / 2;
                         if (workshopUpgradeLevel >= 3) producedGoods += workshopCount;
                         if (logistics == 2) producedGoods += workshopCount / 2;
                         if (logistics == 4) producedGoods += workshopCount;
+                        int workshopConnected = 0;
+                        int workshopStrained = 0;
+                        int workshopIsolated = 0;
+                        int workshopsCore = 0;
+                        int workshopsFrontier = 0;
+                        int workshopsOutside = 0;
+                        float workshopLogisticsFactor = ComputeBuildingLogisticsFactor(
+                            workshops, campfires, roads, &workshopConnected, &workshopStrained, &workshopIsolated
+                        );
+                        float workshopTerritoryFactor = ComputeTerritoryProductionFactor(
+                            workshops, campfires, &workshopsCore, &workshopsFrontier, &workshopsOutside
+                        );
+                        logisticsConnected += workshopConnected;
+                        logisticsStrained += workshopStrained;
+                        logisticsIsolated += workshopIsolated;
+                        int baselineGoodsProduction = producedGoods;
+                        producedGoods = (int)(producedGoods * workshopLogisticsFactor * workshopTerritoryFactor);
+                        territoryCoreBuildings += workshopsCore;
+                        territoryFrontierBuildings += workshopsFrontier;
+                        territoryOutsideBuildings += workshopsOutside;
+                        if (baselineGoodsProduction > producedGoods) {
+                            logisticsDroppedGoods += (baselineGoodsProduction - producedGoods);
+                        }
                         goods += producedGoods;
                         workshopOutput = producedGoods;
                     } else {
@@ -1707,12 +2003,22 @@ int main(void) {
                     }
                 }
             }
+            if (logisticsIsolated > 0 && tickCount % 8 == 0) {
+                snprintf(statusMessage, sizeof(statusMessage), "Logistics strain: %d isolated routes. Build campfires/roads.", logisticsIsolated);
+                statusTimer = 2.2f;
+            } else if (logisticsStrained > 0 && tickCount % 12 == 0) {
+                snprintf(statusMessage, sizeof(statusMessage), "Logistics slow: %d strained routes reducing throughput.", logisticsStrained);
+                statusTimer = 1.8f;
+            } else if (territoryOutsideBuildings > 0 && tickCount % 11 == 0) {
+                snprintf(statusMessage, sizeof(statusMessage), "Territory thin: %d producers outside influence are less efficient.", territoryOutsideBuildings);
+                statusTimer = 1.8f;
+            }
 
             // Tavern service: consumes food to produce stability and small goods
-            if (tavernCount > 0 && food >= tavernCount) {
-                food -= tavernCount;
+            if (tavernCount > 0 && food >= tavernCount * TAVERN_SERVICE_FOOD_COST) {
+                food -= tavernCount * TAVERN_SERVICE_FOOD_COST;
                 tavernOutput = tavernCount;
-                float tavernStabilityGain = (tavernUpgradeLevel >= 2) ? 1.2f : 0.8f;
+                float tavernStabilityGain = (tavernUpgradeLevel >= 2) ? TAVERN_STABILITY_GAIN_T2 : TAVERN_STABILITY_GAIN_T1;
                 stability += tavernCount * tavernStabilityGain;
                 if (tickCount % 3 == 0) {
                     goods += tavernCount / 2;
@@ -1860,7 +2166,25 @@ int main(void) {
                 }
             }
 
-            int upkeep = (int)(hutCount * BUILDING_UPKEEP_HUT + gathererCount * BUILDING_UPKEEP_GATHERER);
+            float ageFoodMult = GetAgeFoodConsumptionMultiplier(currentAge);
+            float ageBuildingMult = GetAgeBuildingUpkeepMultiplier(currentAge);
+            float baseBuildingUpkeep = (hutCount * BUILDING_UPKEEP_HUT + gathererCount * BUILDING_UPKEEP_GATHERER) * ageBuildingMult;
+            float industryFoodOverhead = 0.0f;
+            if (currentAge >= AGE_IRON) {
+                industryFoodOverhead += smelterCount * SMELTER_FOOD_OVERHEAD;
+                industryFoodOverhead += workshopCount * WORKSHOP_FOOD_OVERHEAD;
+            }
+            if (currentAge >= AGE_MEDIEVAL) {
+                industryFoodOverhead += barracksCount * BARRACKS_FOOD_OVERHEAD;
+            }
+            float militiaFoodOverhead = 0.0f;
+            if (currentAge >= AGE_MEDIEVAL && combat.militia_count > 0) {
+                float militiaOverheadMult = 1.0f;
+                if (commandDrills >= 2) militiaOverheadMult = MILITIA_FOOD_OVERHEAD_DRILLS;
+                if (commandDrills >= 4) militiaOverheadMult = MILITIA_FOOD_OVERHEAD_ELITE;
+                militiaFoodOverhead = combat.militia_count * MILITIA_FOOD_OVERHEAD * militiaOverheadMult;
+            }
+            int upkeep = (int)ceilf(baseBuildingUpkeep + industryFoodOverhead + militiaFoodOverhead);
             food -= upkeep;
             if (food < 0) food = 0;
 
@@ -1894,48 +2218,61 @@ int main(void) {
             // Food satisfaction: happy if we have at least 2 food per villager
             if (villagerCount > 0) {
                 float foodPerVillager = (float)food / villagerCount;
-                if (foodPerVillager >= 2.0f) {
-                    targetStability += 20.0f;
-                } else if (foodPerVillager >= 1.0f) {
-                    targetStability += 10.0f;
+                if (foodPerVillager >= FOOD_SATISFACTION_GOOD) {
+                    targetStability += FOOD_SATISFACTION_GOOD_BONUS;
+                } else if (foodPerVillager >= FOOD_SATISFACTION_OK) {
+                    targetStability += FOOD_SATISFACTION_OK_BONUS;
                 } else if (foodPerVillager > 0.0f) {
-                    targetStability -= 15.0f;
+                    targetStability -= FOOD_SATISFACTION_LOW_PENALTY;
                 } else {
-                    targetStability -= 30.0f;
+                    targetStability -= FOOD_SATISFACTION_ZERO_PENALTY;
                 }
             }
             
             // Housing efficiency: happy if not overcrowded
             if (hutCount > 0) {
                 float crowding = (float)villagerCount / population;
-                if (crowding < 0.8f) {
-                    targetStability += 15.0f;
+                if (crowding < CROWDING_HAPPINESS_THRESHOLD) {
+                    targetStability += CROWDING_BONUS;
                 } else if (crowding >= 1.0f) {
-                    targetStability -= 10.0f;
+                    targetStability -= CROWDING_OVERCAP_PENALTY;
                 }
             }
             
             // Employment: happy if a reasonable % of villagers are working
             if (villagerCount > 0) {
                 float employment = (float)workingGatherers / villagerCount;
-                if (employment > 0.3f) {
-                    targetStability += 10.0f;
+                if (employment > EMPLOYMENT_GOOD_THRESHOLD) {
+                    targetStability += EMPLOYMENT_GOOD_BONUS;
                 }
             }
 
             if (workshopCount > 0 && currentAge >= AGE_IRON) {
-                targetStability += workshopCount * 4.0f;
+                targetStability += workshopCount * WORKSHOP_STABILITY_BONUS;
             }
             
-            // Tavern bonus: consumes food, provides massive stability boost
-            if (tavernCount > 0 && food >= tavernCount * 2) {
-                food -= tavernCount * 2;
-                targetStability += tavernCount * 8.0f;
+            // Tavern feasts: consume extra food for stronger stability gains
+            if (tavernCount > 0 && food >= tavernCount * TAVERN_FEAST_FOOD_COST) {
+                food -= tavernCount * TAVERN_FEAST_FOOD_COST;
+                float feastBonus = (tavernUpgradeLevel >= 2) ? TAVERN_FEAST_STABILITY_T2 : TAVERN_FEAST_STABILITY_T1;
+                targetStability += tavernCount * feastBonus;
             }
             
-            // Scholar bonus: +5% stability per scholar
-            if (scholarCount > 0) {
-                targetStability += scholarCount * 2.0f;
+            // Guard bonus: +stability from dedicated defenders
+            if (guardCount > 0) {
+                targetStability += guardCount * GUARD_STABILITY_BONUS;
+            }
+
+            if (currentAge >= AGE_IRON) {
+                float industryStabilityLoad = 0.0f;
+                if (smelterCount > 0 || workshopCount > 0) {
+                    float baseLoad = (currentAge >= AGE_MEDIEVAL) ? INDUSTRY_STABILITY_LOAD_MEDIEVAL : INDUSTRY_STABILITY_LOAD_IRON;
+                    float loadMult = 1.0f;
+                    if (logistics >= 2) loadMult = INDUSTRY_STABILITY_LOAD_LOGISTICS_I;
+                    if (logistics >= 4) loadMult = INDUSTRY_STABILITY_LOAD_LOGISTICS_II;
+                    industryStabilityLoad = (smelterCount + workshopCount) * baseLoad * loadMult;
+                }
+                targetStability -= industryStabilityLoad;
             }
 
             if (goods > 0 && monumentCount > 0 && currentAge >= AGE_IRON) {
@@ -1964,12 +2301,21 @@ int main(void) {
                     statusTimer = 3.0f;
                     PlayBuildSound();
                     EmitCenterFeedback(&floatingTexts, &particles, "Objective Step Complete!", (Color){255, 230, 140, 255}, (Color){240, 200, 100, 230});
+                    if (objectiveChainIndex == 2 && objectiveStepIndex == 0 && !frontierDoctrineUnlocked) {
+                        frontierDoctrineUnlocked = true;
+                        eventObjectivePulse += 2;
+                        snprintf(statusMessage, sizeof(statusMessage), "Frontier Accord unlocked: [V] Frontier Doctrine now available.");
+                        statusTimer = 3.0f;
+                        EmitCenterFeedback(&floatingTexts, &particles, "Frontier Doctrine Ready", (Color){168, 226, 255, 255}, (Color){120, 178, 225, 225});
+                    } else if (objectiveChainIndex == 2) {
+                        eventObjectivePulse += 1;
+                    }
                 }
             }
             
             // Winter penalty: harder times when snow falls
             if (currentSeason == SEASON_WINTER) {
-                targetStability -= WINTER_STABILITY_PENALTY;
+                targetStability -= WINTER_STABILITY_HIT;
             }
             targetStability += eventStabilityDelta;
             
@@ -1978,7 +2324,7 @@ int main(void) {
             if (targetStability < 0.0f) targetStability = 0.0f;
             
             // Gradually move toward target (smooth transitions)
-            float stabilityChange = (targetStability - stability) * 0.15f;
+            float stabilityChange = (targetStability - stability) * STABILITY_SMOOTHING_RATE;
             stability += stabilityChange;
 
             // Check if we can advance to the next age based on tech requirements.
@@ -2050,7 +2396,7 @@ int main(void) {
             for (int i = 0; i < MAX_VILLAGERS && food > 0; i++) {
                 if (villagers[i].active) {
                     // Difficulty modifies consumption: easier = less, harder = more
-                    food -= (int)(VILLAGER_FOOD_CONSUMPTION / difficultyModifier);
+                    food -= (int)((VILLAGER_FOOD_CONSUMPTION * ageFoodMult) / difficultyModifier);
                 }
             }
 
@@ -2059,11 +2405,11 @@ int main(void) {
             }
 
             // Stability penalties: when stability is very low, production suffers
-            if (stability < 20.0f) {
-                wood = (int)(wood * 0.8f);
-                metal = (int)(metal * 0.8f);
-            } else if (stability < 40.0f) {
-                wood = (int)(wood * 0.9f);
+            if (stability < LOW_STABILITY_CRITICAL) {
+                wood = (int)(wood * LOW_STABILITY_WOOD_METAL_MULT);
+                metal = (int)(metal * LOW_STABILITY_WOOD_METAL_MULT);
+            } else if (stability < LOW_STABILITY_WARNING) {
+                wood = (int)(wood * LOW_STABILITY_WOOD_MULT);
             }
             
             // Event processing: random events occur periodically
@@ -2072,101 +2418,314 @@ int main(void) {
                 eventTimer = 0.0f;
                 int eventRoll = GetRandomValue(0, 99);
                 GameEvent event = EVENT_NONE;
+                int foodPressure = 0;
+                if (food < villagerCount * 3) {
+                    foodPressure = 2;
+                } else if (food < villagerCount * 6) {
+                    foodPressure = 1;
+                }
+                int combatScore = combat.militia_count + barracksCount * 2 + (defense >= 2 ? 3 : (defense == 1 ? 1 : 0));
+                if (territoryDefenseBonusPct >= 8.0f) {
+                    combatScore += 2;
+                }
+                bool combatReady = combatScore >= 8;
+                bool combatWeak = currentAge >= AGE_IRON && combatScore <= 3;
+                bool logisticsStrong = logisticsConnected >= logisticsIsolated + 2;
+                bool economyStable = stability >= 62.0f && food >= villagerCount * 4;
+                bool objectiveMomentum = eventObjectivePulse > 0;
                 
-                if (eventRoll < 18) {
+                if (eventRoll < 14) {
                     event = EVENT_TREASURE_FOUND;
-                    int treasureResource = GetRandomValue(0, 3);  // Random resource type
-                    if (treasureResource == 0) {
-                        food += 50;
-                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 food");
+                    int treasureResource = GetRandomValue(0, 3);
+                    if (foodPressure >= 1) {
+                        int relief = GetRandomValue(28, 44);
+                        food += relief;
+                        snprintf(statusMessage, sizeof(statusMessage), "Forager cache found: +%d food to ease shortages", relief);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Relief Supplies", (Color){150, 238, 150, 255}, (Color){120, 210, 120, 230});
+                    } else if (treasureResource == 0) {
+                        wood += 40;
+                        stone += 20;
+                        snprintf(statusMessage, sizeof(statusMessage), "Ruins salvaged: +40 wood, +20 stone");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Ruins Salvaged", (Color){255, 222, 140, 255}, (Color){230, 190, 110, 220});
                     } else if (treasureResource == 1) {
-                        wood += 50;
-                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 wood");
+                        metal += 18;
+                        stability -= 2.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Hazardous dig paid off: +18 metal, -2 stability");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Risky Excavation", (Color){255, 210, 120, 255}, (Color){235, 170, 90, 220});
                     } else if (treasureResource == 2) {
-                        stone += 50;
-                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +50 stone");
+                        goods += 8;
+                        food += 14;
+                        snprintf(statusMessage, sizeof(statusMessage), "Merchant relic haul: +8 goods, +14 food");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Trade Windfall", (Color){150, 220, 255, 255}, (Color){120, 185, 230, 220});
                     } else {
-                        metal += 20;
-                        snprintf(statusMessage, sizeof(statusMessage), "Treasure discovered! +20 metal");
+                        int mixedGain = GetRandomValue(20, 30);
+                        wood += mixedGain;
+                        stone += mixedGain;
+                        snprintf(statusMessage, sizeof(statusMessage), "Buried stores recovered: +%d wood, +%d stone", mixedGain, mixedGain);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Stockpile Recovered", (Color){210, 230, 170, 255}, (Color){170, 210, 130, 220});
                     }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 33 && currentSeason != SEASON_SPRING) {
+                } else if (eventRoll < 26 && currentSeason != SEASON_SPRING) {
                     event = EVENT_CROP_FAILURE;
-                    eventFoodMult = 0.55f;
-                    eventEffectTimer = 20.0f;
-                    snprintf(statusMessage, sizeof(statusMessage), "Crop failure! Food output reduced for a season");
+                    if (goods >= 8 && currentAge >= AGE_IRON) {
+                        goods -= 8;
+                        eventFoodMult = 0.82f;
+                        eventEffectTimer = 16.0f;
+                        eventStabilityDelta = 1.5f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Blight hits crops: emergency imports (-8 goods), losses softened");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Emergency Imports", (Color){255, 216, 128, 255}, (Color){230, 175, 90, 220});
+                    } else if (advancedFarming >= 2) {
+                        eventFoodMult = 0.72f;
+                        eventEffectTimer = 16.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Crop blight contained by agronomy: food reduced briefly");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Blight Contained", (Color){248, 194, 120, 255}, (Color){210, 155, 90, 220});
+                    } else {
+                        eventFoodMult = foodPressure >= 1 ? 0.62f : 0.55f;
+                        eventEffectTimer = 20.0f;
+                        eventStabilityDelta = -2.5f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Crop failure! Food output reduced this season");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Crop Failure", (Color){250, 170, 120, 255}, (Color){215, 125, 85, 220});
+                    }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 46) {
+                } else if (eventRoll < 38) {
                     event = EVENT_ABUNDANCE;
-                    eventFoodMult = 1.35f;
-                    eventOreMult = 1.25f;
+                    eventFoodMult = logisticsStrong ? 1.45f : 1.28f;
+                    eventOreMult = logisticsStrong ? 1.32f : 1.18f;
                     eventEffectTimer = 20.0f;
-                    snprintf(statusMessage, sizeof(statusMessage), "Season of abundance! Output boosted");
+                    if (logisticsStrong) {
+                        eventStabilityDelta = 2.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Trade surge! Connected routes amplify output");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Trade Surge", (Color){145, 240, 170, 255}, (Color){105, 210, 140, 220});
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Season of abundance! Output boosted");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Abundance", (Color){165, 230, 150, 255}, (Color){130, 200, 120, 220});
+                    }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 58 && villagerCount < population * 0.9f) {
+                } else if (eventRoll < 50 && villagerCount < population * 0.95f) {
                     event = EVENT_MIGRATION;
-                    for (int i = 0; i < 2 && villagerCount < population; i++) {
+                    int arrivals = economyStable ? 3 : 2;
+                    if (foodPressure >= 2 || stability < 45.0f) {
+                        arrivals = 1;
+                    }
+                    int joined = 0;
+                    for (int i = 0; i < arrivals && villagerCount < population; i++) {
                         int hutIndex = FindAvailableHut(huts, villagers);
                         if (hutIndex >= 0) {
                             int homeX = hutIndex % MAP_W;
                             int homeY = hutIndex / MAP_W;
                             SpawnVillager(villagers, homeX, homeY);
+                            joined++;
                         }
                     }
-                    snprintf(statusMessage, sizeof(statusMessage), "Refugees arrived! +2 villagers");
+                    if (joined > 0 && (foodPressure >= 2 || stability < 45.0f)) {
+                        int supportCost = ComputeSafeLoss(food, 8, 16, 0.12f);
+                        food -= supportCost;
+                        stability -= 1.5f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Refugees sheltered: +%d villagers, -%d food support", joined, supportCost);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Shelter Strain", (Color){255, 205, 145, 255}, (Color){225, 165, 110, 220});
+                    } else if (joined > 0) {
+                        stability += 2.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Skilled migrants arrived! +%d villagers, +2 stability", joined);
+                        EmitCenterFeedback(&floatingTexts, &particles, "New Settlers", (Color){170, 236, 175, 255}, (Color){125, 205, 135, 220});
+                    } else {
+                        snprintf(statusMessage, sizeof(statusMessage), "Migrants passed through: no spare housing available");
+                    }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 70) {
+                } else if (eventRoll < 62) {
                     event = EVENT_BANDIT_RAID;
-                    int loot = GetRandomValue(10, 30);
-                    wood -= loot;
-                    metal -= GetRandomValue(5, 15);
-                    if (wood < 0) wood = 0;
-                    if (metal < 0) metal = 0;
-                    stability -= 10.0f;
-                    snprintf(statusMessage, sizeof(statusMessage), "Bandit raid! Resources stolen");
+                    if (combatReady) {
+                        int recoveredWood = GetRandomValue(10, 18);
+                        int recoveredMetal = GetRandomValue(4, 10);
+                        wood += recoveredWood;
+                        metal += recoveredMetal;
+                        stability += 3.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Bandits repelled! +%d wood, +%d metal", recoveredWood, recoveredMetal);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Raid Repelled", (Color){150, 230, 255, 255}, (Color){110, 190, 220, 220});
+                    } else {
+                        int woodLoss = ComputeSafeLoss(wood, combatWeak ? 16 : 10, combatWeak ? 32 : 22, combatWeak ? 0.32f : 0.20f);
+                        int metalLoss = ComputeSafeLoss(metal, combatWeak ? 7 : 4, combatWeak ? 16 : 10, combatWeak ? 0.35f : 0.22f);
+                        wood -= woodLoss;
+                        metal -= metalLoss;
+                        stability -= combatWeak ? 7.0f : 4.5f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Bandit raid! -%d wood, -%d metal", woodLoss, metalLoss);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Raid Losses", (Color){255, 165, 155, 255}, (Color){220, 120, 120, 220});
+                    }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 82) {
+                } else if (eventRoll < 73) {
                     event = EVENT_PLAGUE;
-                    eventFoodMult = 0.85f;
-                    eventOreMult = 0.80f;
-                    eventStabilityDelta = -6.0f;
-                    eventEffectTimer = 16.0f;
-                    snprintf(statusMessage, sizeof(statusMessage), "Illness spreads! Workforce efficiency drops");
+                    if (economyStable && tavernCount > 0) {
+                        eventFoodMult = 0.92f;
+                        eventOreMult = 0.90f;
+                        eventStabilityDelta = -2.0f;
+                        eventEffectTimer = 12.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Illness contained by care networks. Minor slowdown");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Illness Contained", (Color){185, 220, 255, 255}, (Color){130, 170, 220, 220});
+                    } else {
+                        eventFoodMult = (stability < 45.0f) ? 0.78f : 0.85f;
+                        eventOreMult = (stability < 45.0f) ? 0.74f : 0.80f;
+                        eventStabilityDelta = (stability < 45.0f) ? -7.0f : -5.5f;
+                        eventEffectTimer = 16.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Illness spreads! Workforce efficiency drops");
+                        EmitCenterFeedback(&floatingTexts, &particles, "Workforce Sick", (Color){220, 190, 255, 255}, (Color){165, 135, 210, 220});
+                    }
                     statusTimer = 3.0f;
-                } else if (eventRoll < 92) {
+                } else if (eventRoll < 84) {
                     event = EVENT_FIRE;
-                    int fireType = GetRandomValue(0, 2);
-                    if (fireType == 0 && workshopCount > 0) {
+                    int fireType = GetRandomValue(0, 3);
+                    bool handledFire = false;
+                    if (fireType == 0 && workshopCount > 1) {
                         for (int y = 0; y < MAP_H; y++) {
                             for (int x = 0; x < MAP_W; x++) {
                                 if (workshops[x][y]) {
                                     workshops[x][y] = false;
                                     snprintf(statusMessage, sizeof(statusMessage), "Workshop fire! One workshop destroyed");
                                     statusTimer = 3.0f;
+                                    handledFire = true;
                                     y = MAP_H;
                                     break;
                                 }
                             }
                         }
-                    } else if (fireType == 1 && smelterCount > 0) {
+                    } else if (fireType == 1 && smelterCount > 1) {
                         for (int y = 0; y < MAP_H; y++) {
                             for (int x = 0; x < MAP_W; x++) {
                                 if (smelters[x][y]) {
                                     smelters[x][y] = false;
                                     snprintf(statusMessage, sizeof(statusMessage), "Smelter fire! One smelter destroyed");
                                     statusTimer = 3.0f;
+                                    handledFire = true;
                                     y = MAP_H;
                                     break;
                                 }
                             }
                         }
-                    } else {
-                        int fireWoodLoss = wood / 4;
-                        wood -= fireWoodLoss;
-                        if (wood < 0) wood = 0;
-                        snprintf(statusMessage, sizeof(statusMessage), "Accidental fire! Wood stockpile damaged");
-                        statusTimer = 3.0f;
                     }
+                    if (!handledFire) {
+                        int fireWoodLoss = ComputeSafeLoss(wood, 8, 18, logisticsStrong ? 0.12f : 0.20f);
+                        wood -= fireWoodLoss;
+                        if (logisticsStrong) {
+                            stability += 1.0f;
+                            snprintf(statusMessage, sizeof(statusMessage), "Fire contained quickly! -%d wood", fireWoodLoss);
+                            EmitCenterFeedback(&floatingTexts, &particles, "Fire Contained", (Color){255, 220, 145, 255}, (Color){230, 180, 110, 220});
+                        } else {
+                            int stoneLoss = ComputeSafeLoss(stone, 4, 10, 0.15f);
+                            stone -= stoneLoss;
+                            snprintf(statusMessage, sizeof(statusMessage), "Accidental fire! -%d wood, -%d stone", fireWoodLoss, stoneLoss);
+                            EmitCenterFeedback(&floatingTexts, &particles, "Fire Damage", (Color){255, 175, 145, 255}, (Color){220, 130, 95, 220});
+                        }
+                        statusTimer = 3.0f;
+                    } else {
+                        EmitCenterFeedback(&floatingTexts, &particles, "Major Fire", (Color){255, 165, 135, 255}, (Color){225, 120, 95, 220});
+                    }
+                } else if (eventRoll < 88 && logisticsIsolated >= 2 && logistics < 2) {
+                    event = EVENT_LOGISTICS_STRIKE;
+                    int struckGoods = ComputeSafeLoss(goods, 2, 6, 0.35f);
+                    int struckFood = ComputeSafeLoss(food, 6, 14, 0.16f);
+                    goods -= struckGoods;
+                    food -= struckFood;
+                    eventFoodMult = 0.90f;
+                    eventEffectTimer = 10.0f;
+                    eventStabilityDelta = -2.0f;
+                    snprintf(statusMessage, sizeof(statusMessage),
+                             "Supply strike hits isolated depots: -%d goods, -%d food", struckGoods, struckFood);
+                    EmitCenterFeedback(&floatingTexts, &particles, "Supply Strike", (Color){255, 186, 150, 255}, (Color){220, 142, 108, 220});
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 92 && frontierDoctrineUnlocked && objectiveMomentum) {
+                    event = EVENT_WATCH_CAPTAIN;
+                    int localGuards = 0;
+                    for (int i = 0; i < MAX_VILLAGERS; i++) {
+                        if (villagers[i].active && villagers[i].specialization == VILLAGER_SPECIALIZATION_GUARD) {
+                            localGuards++;
+                        }
+                    }
+                    float captainStability = 2.5f + localGuards * 0.25f;
+                    int captainMetal = 2 + (combat.militia_count >= 10 ? 2 : 0);
+                    stability += captainStability;
+                    metal += captainMetal;
+                    if (stability > 100.0f) stability = 100.0f;
+                    if (combat.wave_count > 0 && barracksCount > 0) {
+                        for (int by = 0; by < MAP_H; by++) {
+                            bool spawned = false;
+                            for (int bx = 0; bx < MAP_W; bx++) {
+                                if (barracks[bx][by]) {
+                                    SpawnMilitia(&combat, bx, by);
+                                    spawned = true;
+                                    break;
+                                }
+                            }
+                            if (spawned) break;
+                        }
+                    }
+                    snprintf(statusMessage, sizeof(statusMessage),
+                             "Watch Captain drills defenders: +%.1f stability, +%d metal", captainStability, captainMetal);
+                    EmitCenterFeedback(&floatingTexts, &particles, "Watch Captain", (Color){160, 226, 255, 255}, (Color){116, 186, 220, 220});
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 95 && objectiveMomentum && logisticsConnected >= logisticsIsolated) {
+                    event = EVENT_GUILD_INSPECTION;
+                    int aidGoods = 4 + (logisticsStrong ? 3 : 1);
+                    int aidMetal = logisticsStrong ? 6 : 3;
+                    goods += aidGoods;
+                    metal += aidMetal;
+                    eventStabilityDelta = 1.5f;
+                    eventEffectTimer = 10.0f;
+                    snprintf(statusMessage, sizeof(statusMessage),
+                             "Guild inspection rewards discipline: +%d goods, +%d metal", aidGoods, aidMetal);
+                    EmitCenterFeedback(&floatingTexts, &particles, "Guild Inspection", (Color){176, 236, 186, 255}, (Color){132, 206, 146, 220});
+                    statusTimer = 3.0f;
+                } else if (eventRoll < 97) {
+                    event = EVENT_TRADE_CARAVAN;
+                    if (economyStable && (wood >= 20 || stone >= 20)) {
+                        if (wood >= stone) {
+                            wood -= 20;
+                        } else {
+                            stone -= 20;
+                        }
+                        int gainedMetal = GetRandomValue(10, 15);
+                        int gainedGoods = GetRandomValue(4, 8);
+                        metal += gainedMetal;
+                        goods += gainedGoods;
+                        stability += 2.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Caravan bargain: traded supplies for +%d metal, +%d goods", gainedMetal, gainedGoods);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Caravan Trade", (Color){155, 225, 255, 255}, (Color){115, 190, 230, 220});
+                    } else if (foodPressure >= 1) {
+                        int reliefFood = GetRandomValue(18, 30);
+                        int paymentWood = ComputeSafeLoss(wood, 5, 12, 0.18f);
+                        food += reliefFood;
+                        wood -= paymentWood;
+                        snprintf(statusMessage, sizeof(statusMessage), "Aid caravan: +%d food for %d wood payment", reliefFood, paymentWood);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Aid Caravan", (Color){180, 238, 170, 255}, (Color){135, 205, 125, 220});
+                    } else {
+                        int fee = ComputeSafeLoss(stone, 4, 10, 0.14f);
+                        stone -= fee;
+                        metal += 4;
+                        snprintf(statusMessage, sizeof(statusMessage), "Passing caravan levy: -%d stone, +4 metal tools", fee);
+                    }
+                    statusTimer = 3.0f;
+                } else {
+                    event = EVENT_FRONTIER_SKIRMISH;
+                    if (combatReady) {
+                        int lootFood = GetRandomValue(12, 22);
+                        int lootMetal = GetRandomValue(4, 8);
+                        food += lootFood;
+                        metal += lootMetal;
+                        stability += 2.5f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Frontier skirmish won! +%d food, +%d metal", lootFood, lootMetal);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Frontier Victory", (Color){150, 225, 255, 255}, (Color){110, 185, 220, 220});
+                    } else if (combatWeak) {
+                        int lostFood = ComputeSafeLoss(food, 8, 18, 0.20f);
+                        int lostWood = ComputeSafeLoss(wood, 6, 14, 0.18f);
+                        food -= lostFood;
+                        wood -= lostWood;
+                        stability -= 5.0f;
+                        snprintf(statusMessage, sizeof(statusMessage), "Frontier skirmish lost: -%d food, -%d wood", lostFood, lostWood);
+                        EmitCenterFeedback(&floatingTexts, &particles, "Frontier Loss", (Color){255, 170, 160, 255}, (Color){220, 125, 115, 220});
+                    } else {
+                        int upkeepFood = ComputeSafeLoss(food, 4, 10, 0.12f);
+                        food -= upkeepFood;
+                        metal += 3;
+                        snprintf(statusMessage, sizeof(statusMessage), "Border patrol skirmish: -%d food upkeep, +3 metal salvage", upkeepFood);
+                    }
+                    statusTimer = 3.0f;
                 }
             }
         }
@@ -2230,6 +2789,13 @@ int main(void) {
                 }
 
                 DrawIsoTile(p.x, p.y, tw, th, fill, border);
+                if (!huts[x][y] && !gatherers[x][y] && !campfires[x][y] && !roads[x][y] && !mines[x][y] && !workshops[x][y] && !smelters[x][y] && !taverns[x][y] && !barracks[x][y] && !monuments[x][y]) {
+                    if (territoryZones[x][y] == TERRITORY_ZONE_CORE) {
+                        DrawIsoTile(p.x, p.y, tw, th, TERRITORY_CORE_OVERLAY, (Color){90, 180, 132, 120});
+                    } else if (territoryZones[x][y] == TERRITORY_ZONE_FRONTIER) {
+                        DrawIsoTile(p.x, p.y, tw, th, TERRITORY_FRONTIER_OVERLAY, (Color){180, 150, 95, 105});
+                    }
+                }
 
                 if (roads[x][y]) {
                     DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){124, 108, 88, 255});
@@ -2392,15 +2958,18 @@ int main(void) {
         // Draw quick action buttons (mouse-centric menu)
         DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
         if (!showSettlementPanel) {
-            Rectangle reopenRect = {SCREEN_WIDTH - 182.0f, 16.0f, 166.0f, 28.0f};
+            Rectangle reopenRect = GetSettlementPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             bool reopenHover = CheckCollisionPointRec(mouse, reopenRect);
             DrawRectangleRec(reopenRect, reopenHover ? (Color){82, 74, 62, 240} : (Color){60, 54, 46, 230});
             DrawRectangleLinesEx(reopenRect, 1.0f, (Color){160, 130, 95, 220});
             DrawText("Settlement", (int)reopenRect.x + 36, (int)reopenRect.y + 7, 12, (Color){232, 214, 188, 255});
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked && currentMenu == MENU_NONE && CheckCollisionPointRec(mouse, reopenRect)) {
-                showSettlementPanel = true;
-                quickActionClicked = true;
-            }
+        }
+        if (!showInfoPanel) {
+            Rectangle infoReopenRect = GetInfoPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
+            bool reopenHover = CheckCollisionPointRec(mouse, infoReopenRect);
+            DrawRectangleRec(infoReopenRect, reopenHover ? (Color){82, 74, 62, 240} : (Color){60, 54, 46, 230});
+            DrawRectangleLinesEx(infoReopenRect, 1.0f, (Color){160, 130, 95, 220});
+            DrawText("Objectives", (int)infoReopenRect.x + 34, (int)infoReopenRect.y + 7, 12, (Color){232, 214, 188, 255});
         }
         
         // Draw menu tooltip
@@ -2414,14 +2983,77 @@ int main(void) {
             }
         }
         int workingGatherers = CountWorkersAtGatherers(villagers);
+        int noneCount = 0, farmerCount = 0, minerCount = 0, smithCount = 0, guardCount = 0;
+        for (int i = 0; i < MAX_VILLAGERS; i++) {
+            if (!villagers[i].active) continue;
+            if (villagers[i].specialization == VILLAGER_SPECIALIZATION_FARMER) farmerCount++;
+            else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_MINER) minerCount++;
+            else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_SMITH) smithCount++;
+            else if (villagers[i].specialization == VILLAGER_SPECIALIZATION_GUARD) guardCount++;
+            else noneCount++;
+        }
         
         // Draw settlement stats panel
         SettlementStats stats = {
             hutCount, gathererCount, campfireCount, roadCount, mineCount, workshopCount,
-            workingGatherers, villagerCount, population
+            workingGatherers, villagerCount, population,
+            noneCount, farmerCount, minerCount, smithCount, guardCount
         };
         if (showSettlementPanel) {
             DrawSettlementStatsPanel(stats, buildMode, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
+        const ObjectiveChainDefinition *activeChain = &kObjectiveChains[objectiveChainIndex];
+        const ObjectiveChainStep *activeStep = &activeChain->steps[objectiveStepIndex];
+        int objectiveProgressValue = GetObjectiveMetricValue(activeStep->metric, goods, stability, metal, &combat);
+        bool frontierAccordActive = (objectiveChainIndex == 2);
+        bool frontierAccordFinalStep = frontierAccordActive && (objectiveStepIndex == 2) && !objectiveChainFinished;
+        bool frontierAccordNeedsProgress = frontierAccordActive && !objectiveStepComplete && !objectiveChainFinished;
+        int frontierDoctrineGoodsCost = FRONTIER_DOCTRINE_GOODS_COST_BASE + (logistics >= 4 ? 2 : 0);
+        float frontierDoctrineStabilityGain = FRONTIER_DOCTRINE_STABILITY_BASE;
+        if (logistics >= 2) {
+            frontierDoctrineStabilityGain += 0.6f;
+        }
+        if (frontierAccordFinalStep) {
+            frontierDoctrineStabilityGain += 1.2f;
+        }
+        float frontierDoctrineBonusFromGuards = guardCount * FRONTIER_DOCTRINE_GUARD_BONUS;
+        float frontierDoctrineBonusFromTerritory = (territoryDefenseBonusPct >= 8.0f) ? FRONTIER_DOCTRINE_TERRITORY_BONUS : 0.0f;
+        frontierDoctrineStabilityGain += frontierDoctrineBonusFromGuards + frontierDoctrineBonusFromTerritory;
+        bool canRunFrontierDoctrine = frontierDoctrineUnlocked && goods >= frontierDoctrineGoodsCost &&
+                                      (logisticsConnected > 0 || territoryCoreTiles > 0);
+        if (showInfoPanel) {
+            char objectiveTitle[80] = {0};
+            char objectiveProgress[96] = {0};
+            snprintf(objectiveTitle, sizeof(objectiveTitle), "%s %d/%d: %s",
+                     activeChain->name, objectiveStepIndex + 1, activeChain->stepCount, activeStep->title);
+            if (objectiveChainFinished) {
+                snprintf(objectiveProgress, sizeof(objectiveProgress), "Chain complete [O]=Switch path");
+            } else if (objectiveStepComplete) {
+                snprintf(objectiveProgress, sizeof(objectiveProgress), "Step complete [%d/%d] [O]=Advance",
+                         objectiveProgressValue, activeStep->target);
+            } else {
+                snprintf(objectiveProgress, sizeof(objectiveProgress), "Progress %d/%d",
+                         objectiveProgressValue, activeStep->target);
+            }
+            char objectiveProgressBase[96] = {0};
+            snprintf(objectiveProgressBase, sizeof(objectiveProgressBase), "%s", objectiveProgress);
+            if (frontierAccordNeedsProgress) {
+                snprintf(objectiveProgress, sizeof(objectiveProgress), "%s | Doctrine %s [V] (%d goods)",
+                         objectiveProgressBase,
+                         canRunFrontierDoctrine ? "ready" : "charging",
+                         frontierDoctrineGoodsCost);
+            } else if (frontierDoctrineUnlocked && !objectiveChainFinished && !frontierAccordActive) {
+                snprintf(objectiveProgress, sizeof(objectiveProgress), "%s | [V] Doctrine available (%d goods)",
+                         objectiveProgressBase, frontierDoctrineGoodsCost);
+            }
+            const char *waveTypeTextInfo = GetWaveArchetypeName(combat.current_wave_archetype);
+            int infoGuardCount = 0, infoSpearCount = 0, infoSkirmisherCount = 0;
+            GetMilitiaRoleCounts(&combat, &infoGuardCount, &infoSpearCount, &infoSkirmisherCount);
+            const char *counterplayHint = GetCombatCounterplayHint(&combat);
+            DrawInfoPanel(objectiveTitle, objectiveProgress, objectiveStepComplete || objectiveChainFinished,
+                          combat.militia_count, combat.barbarian_count, combat.wave_count, waveTypeTextInfo,
+                          infoGuardCount, infoSpearCount, infoSkirmisherCount, counterplayHint,
+                          SCREEN_WIDTH, SCREEN_HEIGHT);
         }
         
         // Draw status message
@@ -2468,23 +3100,18 @@ int main(void) {
                 else if (onboardingStep == 1) hint = "Hint: Reach Bronze Age, then unlock Mine production. [H]=Hide hints";
                 else if (onboardingStep == 2) hint = "Hint: Build a Mine to start ore income. [H]=Hide hints";
                 else if (onboardingStep == 3) hint = "Hint: Reach Iron Age and add a Workshop. [H]=Hide hints";
-                else if (onboardingStep == 4) hint = "Hint: Keep Metal flowing to feed Workshops. [H]=Hide hints";
+                else if (onboardingStep == 4) hint = "Hint: Keep Metal + Food flowing; industry now adds pressure. [H]=Hide hints";
                 else if (onboardingStep == 5) hint = "Hint: Reach Medieval Age and place a Barracks. [H]=Hide hints";
                 else if (onboardingStep == 6) hint = "Hint: Train militia, then use C/X/TAB for combat control. [H]=Hide hints";
                 else if (onboardingStep == 7) hint = "Hint: Build a Monument and push toward Coronation. [H]=Hide hints";
             }
+            if (frontierDoctrineUnlocked && currentMenu == MENU_NONE) {
+                hint = "Hint: Frontier Doctrine unlocked. Press [V] to convert goods into stability + militia support.";
+            }
             DrawOnboardingHint(hint, SCREEN_WIDTH, SCREEN_HEIGHT);
         }
         if (currentMenu == MENU_NONE && !showAgeUpScreen) {
-            const ObjectiveChainDefinition *activeChain = &kObjectiveChains[objectiveChainIndex];
-            const ObjectiveChainStep *activeStep = &activeChain->steps[objectiveStepIndex];
-            int progressValue = GetObjectiveMetricValue(activeStep->metric, goods, stability, metal, &combat);
-            if (objectiveChainFinished) {
-                DrawOnboardingHint(TextFormat("Objective Chain: %s complete [O]=Switch path", activeChain->name), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
-            } else {
-                const char *stepState = objectiveStepComplete ? " *DONE* [O]=Advance" : " [O]=Switch path";
-                DrawOnboardingHint(TextFormat("Objective Chain %s %d/%d: %s (%d/%d)%s", activeChain->name, objectiveStepIndex + 1, activeChain->stepCount, activeStep->title, progressValue, activeStep->target, stepState), SCREEN_WIDTH, SCREEN_HEIGHT - 34);
-            }
+            DrawOnboardingHint("[O]=Objective chain action  [C/X/TAB]=Combat commands", SCREEN_WIDTH, SCREEN_HEIGHT - 34);
         }
         
         // Draw settings menu
@@ -2511,6 +3138,9 @@ int main(void) {
         
         // Draw AoE-style bottom HUD bar (consolidates research, combat status, and key info)
         const char *waveTypeText = GetWaveArchetypeName(combat.current_wave_archetype);
+        int roleGuardCount = 0, roleSpearCount = 0, roleSkirmisherCount = 0;
+        GetMilitiaRoleCounts(&combat, &roleGuardCount, &roleSpearCount, &roleSkirmisherCount);
+        const char *counterplayHint = GetCombatCounterplayHint(&combat);
         DrawGameBottomBar(food, wood, stone, metal, storageCap, stability,
                          combat.militia_count, combat.barbarian_count, combat.wave_count,
                          waveTypeText,
@@ -2520,9 +3150,15 @@ int main(void) {
                          ore, goods,
                          smelterOutput, workshopOutput,
                          smelterBlocked, workshopBlocked,
+                         logisticsConnected, logisticsStrained, logisticsIsolated,
+                         logisticsDroppedFood, logisticsDroppedOre, logisticsDroppedGoods,
                          smelterUpgradeLevel, workshopUpgradeLevel, tavernUpgradeLevel, barracksUpgradeLevel,
                          workPolicy, emergencyFoodPolicy,
                          combat.rally_active, combat.defense_active, combat.target_priority,
+                         roleGuardCount, roleSpearCount, roleSkirmisherCount,
+                         counterplayHint,
+                         territoryCoreTiles, territoryFrontierTiles,
+                         territoryProductionBonusPct, territoryDefenseBonusPct,
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
@@ -2582,41 +3218,83 @@ int main(void) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
                 Rectangle panelRect = GetMenuPanelRect(MENU_SETTINGS, SCREEN_WIDTH, SCREEN_HEIGHT);
                 Rectangle closeRect = GetMenuCloseRect(MENU_SETTINGS, SCREEN_WIDTH, SCREEN_HEIGHT);
-                if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
+                if (HandleMenuSettingsClick(mouse, SCREEN_WIDTH, SCREEN_HEIGHT)) {
+                    // Click consumed by settings controls
+                } else if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                     currentMenu = MENU_NONE;
                 }
             }
         } else if (currentMenu == MENU_SAVE) {
-            DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+            for (int i = 0; i < MAX_SAVE_SLOTS; i++) {
+                GetSaveSlotMetadata(i, &saveSlotMeta[i]);
+            }
+
+            Rectangle panelRect = GetMenuPanelRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
+            int panelW = (int)panelRect.width;
+            int panelX = (int)panelRect.x;
+            int panelY = (int)panelRect.y;
+            int colWidth = (panelW - 70) / 2;
+            int col1X = panelX + 20;
+            int col2X = panelX + 30 + colWidth;
+            int contentY = panelY + 65;
+            int slotY = contentY + 36;
+            int slotSpacing = 58;
+            saveMenuHoveredSlot = -1;
+            saveMenuHoverIsSave = true;
+            saveMenuActionHint[0] = '\0';
+            for (int i = 0; i < MAX_SAVE_SLOTS; i++) {
+                Rectangle saveSlot = {(float)col1X, (float)(slotY + i * slotSpacing), (float)colWidth, 48.0f};
+                Rectangle loadSlot = {(float)col2X, (float)(slotY + i * slotSpacing), (float)colWidth, 48.0f};
+                if (CheckCollisionPointRec(mouse, saveSlot)) {
+                    saveMenuHoveredSlot = i;
+                    saveMenuHoverIsSave = true;
+                    snprintf(saveMenuActionHint, sizeof(saveMenuActionHint), saveSlotMeta[i].exists ? "Save Slot %d: overwrite existing save." : "Save Slot %d: create new save.", i + 1);
+                    break;
+                }
+                if (CheckCollisionPointRec(mouse, loadSlot)) {
+                    saveMenuHoveredSlot = i;
+                    saveMenuHoverIsSave = false;
+                    if (!saveSlotMeta[i].exists) {
+                        snprintf(saveMenuActionHint, sizeof(saveMenuActionHint), "Load Slot %d: empty slot.", i + 1);
+                    } else if (!saveSlotMeta[i].is_compatible) {
+                        snprintf(saveMenuActionHint, sizeof(saveMenuActionHint), "Load Slot %d: incompatible/corrupt save.", i + 1);
+                    } else {
+                        snprintf(saveMenuActionHint, sizeof(saveMenuActionHint), "Load Slot %d: restore this settlement.", i + 1);
+                    }
+                    break;
+                }
+            }
+
+            DrawSaveLoadMenu(SCREEN_WIDTH, SCREEN_HEIGHT, saveSlotMeta, saveMenuHoveredSlot, saveMenuHoverIsSave, saveMenuActionHint);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
-                Rectangle panelRect = GetMenuPanelRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
                 Rectangle closeRect = GetMenuCloseRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
-                int panelW = (int)panelRect.width;
-                int panelX = (int)panelRect.x;
-                int panelY = (int)panelRect.y;
                 if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
                     currentMenu = MENU_NONE;
                 } else {
-                    int colWidth = (panelW - 60) / 2;
-                    int col1X = panelX + 20;
-                    int col2X = panelX + 20 + colWidth + 20;
-                    int contentY = panelY + 65;
-                    int slotY = contentY + 40;
-                    int slotSpacing = 50;
                     for (int i = 0; i < 5; i++) {
-                        Rectangle saveSlot = {(float)col1X, (float)(slotY + i * slotSpacing), (float)colWidth, 40.0f};
-                        Rectangle loadSlot = {(float)col2X, (float)(slotY + i * slotSpacing), (float)colWidth, 40.0f};
+                        Rectangle saveSlot = {(float)col1X, (float)(slotY + i * slotSpacing), (float)colWidth, 48.0f};
+                        Rectangle loadSlot = {(float)col2X, (float)(slotY + i * slotSpacing), (float)colWidth, 48.0f};
                         if (CheckCollisionPointRec(mouse, saveSlot)) {
-                            SaveGameToSlot(i);
+                            bool saved = SaveGameToSlot(i, currentAge, food, wood, stone, metal, stability,
+                                                       huts, gatherers, campfires, roads, mines, workshops, villagers);
                             currentMenu = MENU_NONE;
-                            snprintf(statusMessage, sizeof(statusMessage), "Game saved to slot %d", i + 1);
+                            if (saved) {
+                                snprintf(statusMessage, sizeof(statusMessage), "Saved to slot %d successfully.", i + 1);
+                            } else {
+                                snprintf(statusMessage, sizeof(statusMessage), "Save failed (slot %d): %s", i + 1, GetLastSlotError());
+                            }
                             statusTimer = 2.0f;
                             break;
                         }
                         if (CheckCollisionPointRec(mouse, loadSlot)) {
-                            LoadGameFromSlot(i);
+                            bool loaded = LoadGameFromSlot(i, &currentAge, &food, &wood, &stone, &metal, &stability,
+                                                           huts, gatherers, campfires, roads, mines, workshops, villagers);
                             currentMenu = MENU_NONE;
-                            snprintf(statusMessage, sizeof(statusMessage), "Game loaded from slot %d", i + 1);
+                            if (loaded) {
+                                snprintf(statusMessage, sizeof(statusMessage), "Loaded slot %d successfully.", i + 1);
+                            } else {
+                                snprintf(statusMessage, sizeof(statusMessage), "Load failed (slot %d): %s | %s", i + 1, GetLastSlotError(), GetLastSlotRecoveryHint());
+                            }
                             statusTimer = 2.0f;
                             break;
                         }

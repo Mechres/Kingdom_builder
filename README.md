@@ -109,6 +109,15 @@ With specific triplet/config:
 
 `./scripts/release-prep.ps1 -Triplet x64-mingw-dynamic -Config Release`
 
+## Playtest Package v2 (V4)
+
+Prepare a tester-facing package + zip artifact:
+
+`./scripts/playtest-package-v2.ps1 -Triplet x64-mingw-dynamic -Config Release`
+
+This creates `build\playtest_v2\...` and `build\kingdom_builder_playtest_v2.zip`.
+Objective V4 gates/checklist are tracked in `docs\v4_playtest_release_gates.md`.
+
 ## V3 Changelog Summary (Latest)
 
 - Added biome/resource-cluster map variety (`forests`, `fertile lands`, `ore patches`).
@@ -155,3 +164,5 @@ Use this format for each issue:
 ## Next Step
 
 Recommended next stage: external playtesting, balance iteration from collected reports, and then planning V4 content scope.
+
+Storefront/release promotion work remains deferred until the project's visual asset quality target is met.

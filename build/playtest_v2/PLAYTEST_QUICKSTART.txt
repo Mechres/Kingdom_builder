@@ -1,0 +1,5 @@
+Kingdom Builder - Playtest Package v2
+
+1) Run .\bin\kingdom_builder.exe
+2) Use docs\v4_playtest_release_gates.md for V4 gate checks
+3) Record issues with feedback\BUG_REPORT_TEMPLATE.txt

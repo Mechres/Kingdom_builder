@@ -7,11 +7,23 @@
 #define MAP_W 30
 #define MAP_H 30
 #define UNIT_ATTACK_COOLDOWN 1.0f   // Seconds between attacks
+#define MILITIA_ROLE_COUNT 3
+
+static const float kMilitiaRoleHealthMult[MILITIA_ROLE_COUNT] = {1.25f, 1.0f, 0.82f};
+static const float kMilitiaRoleDamageMult[MILITIA_ROLE_COUNT] = {0.88f, 1.32f, 0.72f};
+static const float kMilitiaRoleSpeedMult[MILITIA_ROLE_COUNT] = {0.88f, 1.0f, 1.32f};
+static const float kMilitiaRoleRangeBonus[MILITIA_ROLE_COUNT] = {0.0f, 0.35f, 0.95f};
+static const float kMilitiaRoleCooldownMult[MILITIA_ROLE_COUNT] = {0.95f, 1.08f, 0.78f};
+
+static MilitiaRole DetermineMilitiaRole(const CombatSystem *combat, int spawn_x, int spawn_y);
+static float GetMilitiaCounterModifier(MilitiaRole role, UnitType enemy_type);
+static float GetBarbarianCounterModifier(UnitType barbarian_type, MilitiaRole militia_role);
 
 static WaveArchetype SelectWaveArchetype(const CombatSystem *combat, int age);
 static void GetWaveComposition(WaveArchetype archetype, int wave_size, int wave_index, int *raiders, int *brutes, int *warriors);
 static void ComputeSpawnPointForArchetype(WaveArchetype archetype, int wave_index, int spawn_idx, int wave_size, int *spawn_x, int *spawn_y);
 static void SpawnBarbarianVariant(CombatSystem *combat, int grid_x, int grid_y, UnitType forced_type);
+static float gTerritoryDefenseBonus = 0.0f;
 
 void InitializeCombatSystem(CombatSystem *combat) {
     combat->unit_count = 0;
@@ -30,6 +42,9 @@ void InitializeCombatSystem(CombatSystem *combat) {
     combat->defense_active = false;
     combat->target_priority = 0;
     combat->current_wave_archetype = WAVE_ARCHETYPE_NONE;
+    for (int i = 0; i < MILITIA_ROLE_COUNT; i++) {
+        combat->militia_role_counts[i] = 0;
+    }
     
     for (int i = 0; i < MAX_UNITS; i++) {
         combat->units[i].alive = false;
@@ -47,6 +62,45 @@ const char* GetWaveArchetypeName(WaveArchetype archetype) {
     }
 }
 
+const char* GetMilitiaRoleName(MilitiaRole role) {
+    switch (role) {
+        case MILITIA_ROLE_GUARD: return "Guard";
+        case MILITIA_ROLE_SPEAR: return "Spear";
+        case MILITIA_ROLE_SKIRMISHER: return "Skirmisher";
+        default: return "Unknown";
+    }
+}
+
+void GetMilitiaRoleCounts(const CombatSystem *combat, int *guards, int *spears, int *skirmishers) {
+    if (!combat) return;
+    if (guards) *guards = combat->militia_role_counts[MILITIA_ROLE_GUARD];
+    if (spears) *spears = combat->militia_role_counts[MILITIA_ROLE_SPEAR];
+    if (skirmishers) *skirmishers = combat->militia_role_counts[MILITIA_ROLE_SKIRMISHER];
+}
+
+const char* GetCombatCounterplayHint(const CombatSystem *combat) {
+    static char hint[192];
+    if (!combat || combat->militia_count <= 0) {
+        snprintf(hint, sizeof(hint), "Train militia to field mixed roles: Guards hold, Spears break brutes, Skirmishers chase raiders.");
+        return hint;
+    }
+    int guards = combat->militia_role_counts[MILITIA_ROLE_GUARD];
+    int spears = combat->militia_role_counts[MILITIA_ROLE_SPEAR];
+    int skirm = combat->militia_role_counts[MILITIA_ROLE_SKIRMISHER];
+    if (combat->barbarian_count <= 0) {
+        snprintf(hint, sizeof(hint), "Militia mix G:%d S:%d K:%d. Keep mixed roles ready for next wave.", guards, spears, skirm);
+        return hint;
+    }
+    if (combat->current_wave_archetype == WAVE_ARCHETYPE_BRUTE_HEAVY) {
+        snprintf(hint, sizeof(hint), "Brute-heavy wave: Spears counter best. Current mix G:%d S:%d K:%d.", guards, spears, skirm);
+    } else if (combat->current_wave_archetype == WAVE_ARCHETYPE_RAIDER_HEAVY || combat->current_wave_archetype == WAVE_ARCHETYPE_SWARM) {
+        snprintf(hint, sizeof(hint), "Raider pressure: Skirmishers excel chasing fast units. Mix G:%d S:%d K:%d.", guards, spears, skirm);
+    } else {
+        snprintf(hint, sizeof(hint), "Balanced fighting: Guards anchor while Spears and Skirmishers flex. Mix G:%d S:%d K:%d.", guards, spears, skirm);
+    }
+    return hint;
+}
+
 void SpawnMilitia(CombatSystem *combat, int grid_x, int grid_y) {
     if (combat->unit_count >= MAX_UNITS) return;
     if (combat->militia_count >= 100) return;  // Cap militia at 100
@@ -60,14 +114,23 @@ void SpawnMilitia(CombatSystem *combat, int grid_x, int grid_y) {
     unit->sub_y = (float)grid_y;
     unit->target_x = (float)grid_x;
     unit->target_y = (float)grid_y;
-    unit->hp = MILITIA_HEALTH;
-    unit->max_hp = MILITIA_HEALTH;
     unit->move_timer = 0.0f;
     unit->target_unit_idx = -1;
     unit->type = UNIT_TYPE_MILITIA;
+    unit->militia_role = DetermineMilitiaRole(combat, grid_x, grid_y);
+    int role_index = (int)unit->militia_role;
+    if (role_index < 0 || role_index >= MILITIA_ROLE_COUNT) {
+        role_index = MILITIA_ROLE_GUARD;
+        unit->militia_role = MILITIA_ROLE_GUARD;
+    }
+    int role_hp = (int)(MILITIA_HEALTH * kMilitiaRoleHealthMult[role_index]);
+    if (role_hp < 1) role_hp = 1;
+    unit->hp = role_hp;
+    unit->max_hp = role_hp;
     unit->is_attacking = false;
     unit->attack_cooldown = 0.0f;
     unit->alive = true;
+    combat->militia_role_counts[role_index]++;
     
     combat->unit_count++;
     combat->militia_count++;
@@ -83,7 +146,6 @@ static void SpawnBarbarianVariant(CombatSystem *combat, int grid_x, int grid_y, 
     int idx = combat->unit_count;
     Unit *unit = &combat->units[idx];
     
-    int variantRoll = rand() % 100;
     int max_hp = (int)(BARBARIAN_HEALTH * combat->difficulty_multiplier);
     
     unit->x = grid_x;
@@ -97,18 +159,13 @@ static void SpawnBarbarianVariant(CombatSystem *combat, int grid_x, int grid_y, 
     unit->move_timer = 0.0f;
     unit->target_unit_idx = -1;
     unit->type = UNIT_TYPE_BARBARIAN;
+    unit->militia_role = MILITIA_ROLE_GUARD;
     if (forced_type == UNIT_TYPE_BARBARIAN_RAIDER) {
         unit->type = UNIT_TYPE_BARBARIAN_RAIDER;
-        max_hp = (int)(BARBARIAN_HEALTH * 0.75f * combat->difficulty_multiplier);
+        max_hp = (int)(BARBARIAN_HEALTH * BARBARIAN_RAIDER_HEALTH_MULT * combat->difficulty_multiplier);
     } else if (forced_type == UNIT_TYPE_BARBARIAN_BRUTE) {
         unit->type = UNIT_TYPE_BARBARIAN_BRUTE;
-        max_hp = (int)(BARBARIAN_HEALTH * 1.6f * combat->difficulty_multiplier);
-    } else if (variantRoll < 25) {
-        unit->type = UNIT_TYPE_BARBARIAN_RAIDER;
-        max_hp = (int)(BARBARIAN_HEALTH * 0.75f * combat->difficulty_multiplier);
-    } else if (variantRoll > 82) {
-        unit->type = UNIT_TYPE_BARBARIAN_BRUTE;
-        max_hp = (int)(BARBARIAN_HEALTH * 1.6f * combat->difficulty_multiplier);
+        max_hp = (int)(BARBARIAN_HEALTH * BARBARIAN_BRUTE_HEALTH_MULT * combat->difficulty_multiplier);
     }
     unit->hp = max_hp;
     unit->max_hp = max_hp;
@@ -129,6 +186,10 @@ void KillUnit(CombatSystem *combat, int unit_idx) {
     unit->hp = 0;
     
     if (unit->type == UNIT_TYPE_MILITIA) {
+        int role_index = (int)unit->militia_role;
+        if (role_index >= 0 && role_index < MILITIA_ROLE_COUNT && combat->militia_role_counts[role_index] > 0) {
+            combat->militia_role_counts[role_index]--;
+        }
         combat->militia_count--;
     } else {
         combat->barbarian_count--;
@@ -145,6 +206,51 @@ float GetUnitDistance(float x1, float y1, float x2, float y2) {
     float dx = x2 - x1;
     float dy = y2 - y1;
     return sqrtf(dx * dx + dy * dy);
+}
+
+static MilitiaRole DetermineMilitiaRole(const CombatSystem *combat, int spawn_x, int spawn_y) {
+    int guards = combat->militia_role_counts[MILITIA_ROLE_GUARD];
+    int spears = combat->militia_role_counts[MILITIA_ROLE_SPEAR];
+    int skirm = combat->militia_role_counts[MILITIA_ROLE_SKIRMISHER];
+    int minCount = guards;
+    MilitiaRole role = MILITIA_ROLE_GUARD;
+    if (spears < minCount) {
+        minCount = spears;
+        role = MILITIA_ROLE_SPEAR;
+    }
+    if (skirm < minCount) {
+        role = MILITIA_ROLE_SKIRMISHER;
+    }
+
+    int tieSeed = (spawn_x * 17 + spawn_y * 31 + combat->wave_count * 7 + combat->militia_count) % 3;
+    if (guards == spears && spears == skirm) {
+        role = (MilitiaRole)tieSeed;
+    }
+    return role;
+}
+
+static float GetMilitiaCounterModifier(MilitiaRole role, UnitType enemy_type) {
+    if (enemy_type == UNIT_TYPE_BARBARIAN_BRUTE) {
+        if (role == MILITIA_ROLE_SPEAR) return 1.35f;
+        if (role == MILITIA_ROLE_SKIRMISHER) return 0.78f;
+    } else if (enemy_type == UNIT_TYPE_BARBARIAN_RAIDER) {
+        if (role == MILITIA_ROLE_SKIRMISHER) return 1.30f;
+        if (role == MILITIA_ROLE_GUARD) return 0.86f;
+    } else if (enemy_type == UNIT_TYPE_BARBARIAN) {
+        if (role == MILITIA_ROLE_GUARD) return 1.08f;
+    }
+    return 1.0f;
+}
+
+static float GetBarbarianCounterModifier(UnitType barbarian_type, MilitiaRole militia_role) {
+    if (barbarian_type == UNIT_TYPE_BARBARIAN_BRUTE) {
+        if (militia_role == MILITIA_ROLE_GUARD) return 1.12f;
+        if (militia_role == MILITIA_ROLE_SPEAR) return 0.82f;
+    } else if (barbarian_type == UNIT_TYPE_BARBARIAN_RAIDER) {
+        if (militia_role == MILITIA_ROLE_SKIRMISHER) return 0.80f;
+        if (militia_role == MILITIA_ROLE_GUARD) return 1.10f;
+    }
+    return 1.0f;
 }
 
 int FindNearestEnemyUnit(CombatSystem *combat, int unit_idx, float range) {
@@ -224,10 +330,15 @@ void UpdateUnitMovement(Unit *unit, float dt) {
     if (!unit->alive) return;
     
     float speed = (unit->type == UNIT_TYPE_MILITIA) ? MILITIA_MOVEMENT_SPEED : BARBARIAN_MOVEMENT_SPEED;
+    if (unit->type == UNIT_TYPE_MILITIA) {
+        int role_index = (int)unit->militia_role;
+        if (role_index < 0 || role_index >= MILITIA_ROLE_COUNT) role_index = MILITIA_ROLE_GUARD;
+        speed *= kMilitiaRoleSpeedMult[role_index];
+    }
     if (unit->type == UNIT_TYPE_BARBARIAN_RAIDER) {
-        speed *= 1.35f;
+        speed *= BARBARIAN_RAIDER_SPEED_MULT;
     } else if (unit->type == UNIT_TYPE_BARBARIAN_BRUTE) {
-        speed *= 0.7f;
+        speed *= BARBARIAN_BRUTE_SPEED_MULT;
     }
     float dx = unit->target_x - unit->sub_x;
     float dy = unit->target_y - unit->sub_y;
@@ -263,6 +374,11 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
     
     // Find enemy to attack
     float attack_range = (unit->type == UNIT_TYPE_MILITIA) ? UNIT_ATTACK_RANGE : BARBARIAN_ATTACK_RANGE;
+    if (unit->type == UNIT_TYPE_MILITIA) {
+        int role_index = (int)unit->militia_role;
+        if (role_index < 0 || role_index >= MILITIA_ROLE_COUNT) role_index = MILITIA_ROLE_GUARD;
+        attack_range += kMilitiaRoleRangeBonus[role_index];
+    }
     int target_idx = FindPriorityEnemyUnit(combat, unit_idx, attack_range);
     
     if (target_idx >= 0) {
@@ -284,14 +400,32 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
                 int scaled_damage = (unit->type == UNIT_TYPE_MILITIA)
                     ? MILITIA_DAMAGE
                     : (int)(BARBARIAN_DAMAGE * combat->difficulty_multiplier);
+                if (unit->type != UNIT_TYPE_MILITIA) {
+                    scaled_damage = (int)(scaled_damage * (1.0f - gTerritoryDefenseBonus));
+                    if (scaled_damage < 1) {
+                        scaled_damage = 1;
+                    }
+                }
                 if (unit->type == UNIT_TYPE_BARBARIAN_RAIDER) {
-                    scaled_damage = (int)(scaled_damage * 0.75f);
+                    scaled_damage = (int)(scaled_damage * BARBARIAN_RAIDER_DAMAGE_MULT);
                 } else if (unit->type == UNIT_TYPE_BARBARIAN_BRUTE) {
-                    scaled_damage = (int)(scaled_damage * 1.55f);
+                    scaled_damage = (int)(scaled_damage * BARBARIAN_BRUTE_DAMAGE_MULT);
+                }
+                if (unit->type == UNIT_TYPE_MILITIA) {
+                    int role_index = (int)unit->militia_role;
+                    if (role_index < 0 || role_index >= MILITIA_ROLE_COUNT) role_index = MILITIA_ROLE_GUARD;
+                    scaled_damage = (int)(scaled_damage * kMilitiaRoleDamageMult[role_index] * GetMilitiaCounterModifier(unit->militia_role, target->type));
+                    if (scaled_damage < 1) scaled_damage = 1;
+                    unit->attack_cooldown = UNIT_ATTACK_COOLDOWN * kMilitiaRoleCooldownMult[role_index];
+                } else {
+                    if (target->type == UNIT_TYPE_MILITIA) {
+                        scaled_damage = (int)(scaled_damage * GetBarbarianCounterModifier(unit->type, target->militia_role));
+                        if (scaled_damage < 1) scaled_damage = 1;
+                    }
+                    unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
                 }
                 
                 target->hp -= scaled_damage;
-                unit->attack_cooldown = UNIT_ATTACK_COOLDOWN;
                 unit->is_attacking = true;
                 
                 // Kill if hp <= 0
@@ -310,7 +444,13 @@ void UpdateUnitCombat(CombatSystem *combat, int unit_idx) {
     }
 }
 
-void UpdateCombat(CombatSystem *combat, int age, int total_resources, float difficulty_modifier, float dt) {
+bool IsUnitInCombat(CombatSystem *combat, int unit_idx) {
+    if (!combat || unit_idx < 0 || unit_idx >= combat->unit_count) return false;
+    Unit *unit = &combat->units[unit_idx];
+    return unit->alive && unit->is_attacking;
+}
+
+void UpdateCombat(CombatSystem *combat, int age, int total_resources, float difficulty_modifier, float territory_defense_bonus, float dt) {
     if (age < 3) {  // Medieval age = 3
         combat->combat_active = false;
         return;
@@ -318,8 +458,13 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
     
     // Calculate difficulty multiplier based on age and settlement wealth
     // More wealth = stronger/more frequent waves
-    float age_based_mult = 1.0f + (age * 0.2f) + (total_resources / 500.0f);
+    float age_based_mult = 1.0f + (age * BARBARIAN_DIFFICULTY_AGE_SCALE) + (total_resources / BARBARIAN_DIFFICULTY_RESOURCE_DIVISOR);
     combat->difficulty_multiplier = age_based_mult * difficulty_modifier;
+    if (combat->difficulty_multiplier < BARBARIAN_DIFFICULTY_MIN) combat->difficulty_multiplier = BARBARIAN_DIFFICULTY_MIN;
+    if (combat->difficulty_multiplier > BARBARIAN_DIFFICULTY_MAX) combat->difficulty_multiplier = BARBARIAN_DIFFICULTY_MAX;
+    gTerritoryDefenseBonus = territory_defense_bonus;
+    if (gTerritoryDefenseBonus < 0.0f) gTerritoryDefenseBonus = 0.0f;
+    if (gTerritoryDefenseBonus > 0.45f) gTerritoryDefenseBonus = 0.45f;
     
     // Update all units
     for (int i = 0; i < combat->unit_count; i++) {
@@ -348,9 +493,13 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
     
     if (combat->barbarian_spawn_timer <= 0) {
         int wave_index = combat->wave_count;
-        int wave_size = 1 + (age - 3) / 2;
-        if (combat->difficulty_multiplier > 2.0f) wave_size++;
-        if (combat->difficulty_multiplier > 2.8f) wave_size++;
+        int wave_size = 1 + (age - 3) / BARBARIAN_WAVE_AGE_STEP;
+        int difficultyWaveBonus = (int)((combat->difficulty_multiplier - BARBARIAN_WAVE_DIFFICULTY_OFFSET) / BARBARIAN_WAVE_DIFFICULTY_SCALE);
+        if (difficultyWaveBonus < 0) difficultyWaveBonus = 0;
+        wave_size += difficultyWaveBonus;
+        if (wave_index < BARBARIAN_WAVE_MEDIEVAL_GRACE_WAVES && wave_size > 2) {
+            wave_size = 2;
+        }
         if (wave_size < 1) wave_size = 1;
         if (wave_size > 10) wave_size = 10;
 
@@ -380,7 +529,9 @@ void UpdateCombat(CombatSystem *combat, int age, int total_resources, float diff
         combat->wave_count++;
         
         // Reset spawn timer (higher difficulty = faster waves)
-        float spawn_interval = BARBARIAN_SPAWN_INTERVAL / combat->difficulty_multiplier;
+        float spawnDenominator = BARBARIAN_SPAWN_INTERVAL_DENOM_BASE + combat->difficulty_multiplier * BARBARIAN_SPAWN_INTERVAL_DENOM_SCALE;
+        if (spawnDenominator < 0.2f) spawnDenominator = 0.2f;
+        float spawn_interval = BARBARIAN_SPAWN_INTERVAL / spawnDenominator;
         if (spawn_interval < BARBARIAN_MIN_SPAWN_INTERVAL) {
             spawn_interval = BARBARIAN_MIN_SPAWN_INTERVAL;
         }
@@ -401,24 +552,24 @@ static WaveArchetype SelectWaveArchetype(const CombatSystem *combat, int age) {
 }
 
 static void GetWaveComposition(WaveArchetype archetype, int wave_size, int wave_index, int *raiders, int *brutes, int *warriors) {
-    float raider_ratio = 0.25f;
-    float brute_ratio = 0.18f;
+    float raider_ratio = WAVE_BALANCED_RAIDER_RATIO;
+    float brute_ratio = WAVE_BALANCED_BRUTE_RATIO;
     switch (archetype) {
         case WAVE_ARCHETYPE_SWARM:
-            raider_ratio = 0.45f;
-            brute_ratio = 0.08f;
+            raider_ratio = WAVE_SWARM_RAIDER_RATIO;
+            brute_ratio = WAVE_SWARM_BRUTE_RATIO;
             break;
         case WAVE_ARCHETYPE_BALANCED:
-            raider_ratio = 0.30f;
-            brute_ratio = 0.22f;
+            raider_ratio = WAVE_BALANCED_RAIDER_RATIO;
+            brute_ratio = WAVE_BALANCED_BRUTE_RATIO;
             break;
         case WAVE_ARCHETYPE_BRUTE_HEAVY:
-            raider_ratio = 0.18f;
-            brute_ratio = 0.48f;
+            raider_ratio = WAVE_BRUTE_HEAVY_RAIDER_RATIO;
+            brute_ratio = WAVE_BRUTE_HEAVY_BRUTE_RATIO;
             break;
         case WAVE_ARCHETYPE_RAIDER_HEAVY:
-            raider_ratio = 0.58f;
-            brute_ratio = 0.14f;
+            raider_ratio = WAVE_RAIDER_HEAVY_RAIDER_RATIO;
+            brute_ratio = WAVE_RAIDER_HEAVY_BRUTE_RATIO;
             break;
         default:
             break;

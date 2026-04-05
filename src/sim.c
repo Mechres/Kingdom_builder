@@ -1,13 +1,15 @@
 #include "sim.h"
 #include "config.h"
+#include "balance.h"
 #include "raylib.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 const char *SAVE_FILE = "kingdom_builder_save.dat";
 static const uint32_t SAVE_MAGIC = 0x4B425356; // KBSV
-static const uint32_t SAVE_SCHEMA_VERSION = 2;
+static const uint32_t SAVE_SCHEMA_VERSION = 3;
 static char gLastSaveError[128] = "";
 
 typedef struct {
@@ -227,6 +229,154 @@ int CountWorkersAtGatherers(Villager villagers[MAX_VILLAGERS]) {
     return count;
 }
 
+float ComputeBuildingLogisticsFactor(
+    bool producers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    bool roads[MAP_W][MAP_H],
+    int *outConnected,
+    int *outStrained,
+    int *outIsolated
+) {
+    int connected = 0;
+    int strained = 0;
+    int isolated = 0;
+    float totalFactor = 0.0f;
+    int producerCount = 0;
+
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (!producers[x][y]) {
+                continue;
+            }
+
+            producerCount++;
+            int bestDist = MAP_W + MAP_H;
+            bool nearestRoadLinked = false;
+
+            for (int cy = 0; cy < MAP_H; cy++) {
+                for (int cx = 0; cx < MAP_W; cx++) {
+                    if (!campfires[cx][cy]) {
+                        continue;
+                    }
+                    int dist = abs(x - cx) + abs(y - cy);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        nearestRoadLinked = roads[x][y] || roads[cx][cy];
+                    } else if (dist == bestDist && (roads[x][y] || roads[cx][cy])) {
+                        nearestRoadLinked = true;
+                    }
+                }
+            }
+
+            float factor = LOGISTICS_ISOLATED_FACTOR;
+            if (bestDist <= 3) {
+                factor = LOGISTICS_CONNECTED_FACTOR;
+                connected++;
+            } else if (bestDist <= 6) {
+                factor = LOGISTICS_STRAINED_NEAR_FACTOR;
+                strained++;
+            } else if (bestDist <= 9) {
+                factor = LOGISTICS_STRAINED_FAR_FACTOR;
+                strained++;
+            } else {
+                isolated++;
+            }
+
+            if (nearestRoadLinked) {
+                factor += LOGISTICS_ROAD_LINK_BONUS;
+            }
+            if (factor > LOGISTICS_MAX_FACTOR) {
+                factor = LOGISTICS_MAX_FACTOR;
+            }
+
+            totalFactor += factor;
+        }
+    }
+
+    if (outConnected != NULL) *outConnected = connected;
+    if (outStrained != NULL) *outStrained = strained;
+    if (outIsolated != NULL) *outIsolated = isolated;
+
+    if (producerCount == 0) {
+        return 1.0f;
+    }
+    return totalFactor / (float)producerCount;
+}
+
+TerritoryZone GetTerritoryZone(int gx, int gy, bool campfires[MAP_W][MAP_H]) {
+    int bestDist = MAP_W + MAP_H;
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (!campfires[x][y]) {
+                continue;
+            }
+            int dist = abs(gx - x) + abs(gy - y);
+            if (dist < bestDist) {
+                bestDist = dist;
+            }
+        }
+    }
+
+    if (bestDist <= 4) {
+        return TERRITORY_ZONE_CORE;
+    }
+    if (bestDist <= 8) {
+        return TERRITORY_ZONE_FRONTIER;
+    }
+    return TERRITORY_ZONE_OUTSIDE;
+}
+
+void BuildTerritoryMap(bool campfires[MAP_W][MAP_H], TerritoryZone outZones[MAP_W][MAP_H]) {
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            outZones[x][y] = GetTerritoryZone(x, y, campfires);
+        }
+    }
+}
+
+float ComputeTerritoryProductionFactor(
+    bool producers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    int *outCore,
+    int *outFrontier,
+    int *outOutside
+) {
+    int core = 0;
+    int frontier = 0;
+    int outside = 0;
+    float totalFactor = 0.0f;
+    int producerCount = 0;
+
+    for (int y = 0; y < MAP_H; y++) {
+        for (int x = 0; x < MAP_W; x++) {
+            if (!producers[x][y]) {
+                continue;
+            }
+
+            producerCount++;
+            TerritoryZone zone = GetTerritoryZone(x, y, campfires);
+            if (zone == TERRITORY_ZONE_CORE) {
+                core++;
+                totalFactor += TERRITORY_CORE_PRODUCTION_FACTOR;
+            } else if (zone == TERRITORY_ZONE_FRONTIER) {
+                frontier++;
+                totalFactor += TERRITORY_FRONTIER_PRODUCTION_FACTOR;
+            } else {
+                outside++;
+                totalFactor += TERRITORY_OUTSIDE_PRODUCTION_FACTOR;
+            }
+        }
+    }
+
+    if (outCore != NULL) *outCore = core;
+    if (outFrontier != NULL) *outFrontier = frontier;
+    if (outOutside != NULL) *outOutside = outside;
+    if (producerCount == 0) {
+        return 1.0f;
+    }
+    return totalFactor / (float)producerCount;
+}
+
 bool IsVillagerOnTile(Villager villagers[MAX_VILLAGERS], int gx, int gy) {
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (!villagers[i].active) {
@@ -318,6 +468,18 @@ static int ClampInt(int value, int minValue, int maxValue) {
     return value;
 }
 
+const char *GetVillagerSpecializationName(VillagerSpecialization specialization) {
+    switch (specialization) {
+        case VILLAGER_SPECIALIZATION_FARMER: return "Farmer";
+        case VILLAGER_SPECIALIZATION_MINER: return "Miner";
+        case VILLAGER_SPECIALIZATION_SMITH: return "Smith";
+        case VILLAGER_SPECIALIZATION_GUARD: return "Guard";
+        case VILLAGER_SPECIALIZATION_NONE:
+        default:
+            return "None";
+    }
+}
+
 static int FindFreeVillager(Villager villagers[MAX_VILLAGERS]) {
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (villagers[i].active && !villagers[i].hasJob) {
@@ -326,6 +488,37 @@ static int FindFreeVillager(Villager villagers[MAX_VILLAGERS]) {
     }
 
     return -1;
+}
+
+static bool IsVillagerSpecializationValid(VillagerSpecialization specialization) {
+    return specialization >= VILLAGER_SPECIALIZATION_NONE &&
+           specialization <= VILLAGER_SPECIALIZATION_GUARD;
+}
+
+static void NormalizeSpecializations(Villager villagers[MAX_VILLAGERS], bool mapScholarToGuard) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (mapScholarToGuard && villagers[i].specialization == (VillagerSpecialization)3) {
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_GUARD;
+        }
+        if (!IsVillagerSpecializationValid(villagers[i].specialization)) {
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_NONE;
+        }
+    }
+}
+
+static int FindFreeVillagerBySpecialization(Villager villagers[MAX_VILLAGERS], VillagerSpecialization preferred) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+        if (!villagers[i].active || villagers[i].hasJob) {
+            continue;
+        }
+        if (!IsVillagerSpecializationValid(villagers[i].specialization)) {
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_NONE;
+        }
+        if (villagers[i].specialization == preferred) {
+            return i;
+        }
+    }
+    return FindFreeVillager(villagers);
 }
 
 static void PickWanderTarget(Villager *villager) {
@@ -364,16 +557,9 @@ void SpawnVillager(Villager villagers[MAX_VILLAGERS], int homeX, int homeY) {
             villagers[i].lastRestTime = 0.0f;
             villagers[i].hunger = 0.0f;
             villagers[i].energy = 100.0f;
-            villagers[i].type = GetRandomValue(0, 3);  // Random type: 0-3
+            villagers[i].specialization = (VillagerSpecialization)GetRandomValue(0, 4);
             villagers[i].speed = 1.35f;
-            
-            // Adjust speed based on type
-            if (villagers[i].type == VILLAGER_TYPE_FARMER) {
-                villagers[i].speed = 1.2f;  // Farmers slower but hardier
-            } else if (villagers[i].type == VILLAGER_TYPE_SCHOLAR) {
-                villagers[i].speed = 1.5f;  // Scholars faster and efficient
-            }
-            
+
             return;
         }
     }
@@ -398,7 +584,7 @@ void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W]
                 continue;
             }
 
-            int villagerIndex = FindFreeVillager(villagers);
+            int villagerIndex = FindFreeVillagerBySpecialization(villagers, VILLAGER_SPECIALIZATION_FARMER);
             if (villagerIndex >= 0) {
                 villagers[villagerIndex].hasJob = true;
                 villagers[villagerIndex].jobX = x;
@@ -571,22 +757,22 @@ void ApplyVillagerWorkPolicy(Villager villagers[MAX_VILLAGERS], VillagerWorkPoli
         if (!villagers[i].active) continue;
 
         if (forceFoodEmergency) {
-            villagers[i].type = VILLAGER_TYPE_FARMER;
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_FARMER;
             continue;
         }
 
+        if (!IsVillagerSpecializationValid(villagers[i].specialization)) {
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_NONE;
+        }
+
         if (policy == WORK_POLICY_FOOD) {
-            if (villagers[i].type == VILLAGER_TYPE_MINER || villagers[i].type == VILLAGER_TYPE_SCHOLAR) {
-                villagers[i].type = VILLAGER_TYPE_FARMER;
+            if (villagers[i].specialization == VILLAGER_SPECIALIZATION_MINER ||
+                villagers[i].specialization == VILLAGER_SPECIALIZATION_SMITH) {
+                villagers[i].specialization = VILLAGER_SPECIALIZATION_FARMER;
             }
         } else if (policy == WORK_POLICY_INDUSTRY) {
-            if (villagers[i].type == VILLAGER_TYPE_FARMER) {
-                villagers[i].type = VILLAGER_TYPE_MINER;
-            }
-        } else {
-            // Balanced: keep existing specialization; only normalize invalid values.
-            if (villagers[i].type < VILLAGER_TYPE_WORKER || villagers[i].type > VILLAGER_TYPE_SCHOLAR) {
-                villagers[i].type = VILLAGER_TYPE_WORKER;
+            if (villagers[i].specialization == VILLAGER_SPECIALIZATION_FARMER) {
+                villagers[i].specialization = VILLAGER_SPECIALIZATION_MINER;
             }
         }
     }
@@ -596,7 +782,15 @@ int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource 
     int assignedCount = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
         if (!villagers[i].active || villagers[i].hasJob) continue;
-        
+
+        if (!IsVillagerSpecializationValid(villagers[i].specialization)) {
+            villagers[i].specialization = VILLAGER_SPECIALIZATION_NONE;
+        }
+        if (villagers[i].specialization != VILLAGER_SPECIALIZATION_MINER &&
+            villagers[i].specialization != VILLAGER_SPECIALIZATION_NONE) {
+            continue;
+        }
+
         int resourceX, resourceY;
         if (FindNearestResource(villagers[i].x, villagers[i].y, resources, 15, &resourceX, &resourceY) >= 0) {
             villagers[i].hasJob = true;
@@ -969,12 +1163,17 @@ bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *sta
     SaveHeader header = {0};
     size_t readHeader = fread(&header, sizeof(SaveHeader), 1, file);
     if (readHeader == 1 && header.magic == SAVE_MAGIC) {
-        if (header.version != SAVE_SCHEMA_VERSION) {
+        if (header.version < 2) {
             fclose(file);
             snprintf(gLastSaveError, sizeof(gLastSaveError), "Unsupported save version: %u", header.version);
             return false;
         }
-        if (header.payload_size != sizeof(GameSaveData)) {
+        if (header.version > SAVE_SCHEMA_VERSION) {
+            fclose(file);
+            snprintf(gLastSaveError, sizeof(gLastSaveError), "Save is from newer build (v%u > v%u)", header.version, SAVE_SCHEMA_VERSION);
+            return false;
+        }
+        if (header.payload_size < sizeof(GameSaveData)) {
             fclose(file);
             snprintf(gLastSaveError, sizeof(gLastSaveError), "Save payload mismatch");
             return false;
@@ -1001,6 +1200,7 @@ bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *sta
         memcpy(mines, data.mines, sizeof(data.mines));
         memcpy(workshops, data.workshops, sizeof(data.workshops));
         memcpy(villagers, data.villagers, sizeof(data.villagers));
+        NormalizeSpecializations(villagers, header.version == 2);
         gLastSaveError[0] = '\0';
         return true;
     }
@@ -1028,6 +1228,7 @@ bool LoadGame(Age *age, int *food, int *wood, int *stone, int *metal, float *sta
     memcpy(mines, legacy.mines, sizeof(legacy.mines));
     memcpy(workshops, legacy.workshops, sizeof(legacy.workshops));
     memcpy(villagers, legacy.villagers, sizeof(legacy.villagers));
+    NormalizeSpecializations(villagers, true);
     gLastSaveError[0] = '\0';
 
     return true;

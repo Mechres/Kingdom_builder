@@ -2,6 +2,7 @@
 #include "render.h"
 #include "config.h"
 #include <stdio.h>
+#include <time.h>
 
 static const Color UI_PANEL_BG = {40, 35, 30, 240};
 static const Color UI_PANEL_ACCENT = {200, 150, 80, 255};
@@ -21,6 +22,7 @@ static const Color UI_STATE_WARNING_BORDER = {226, 168, 96, 255};
 static const Color UI_STATE_DANGER = {122, 60, 56, 245};
 static const Color UI_STATE_DANGER_BORDER = {220, 120, 112, 240};
 static const Color UI_MODAL_OVERLAY = {0, 0, 0, 186};
+static UITextScalePreset gUiTextScalePreset = UI_TEXT_SCALE_DEFAULT;
 
 typedef enum {
     UI_BTN_NORMAL = 0,
@@ -49,13 +51,23 @@ static void GetButtonColors(UiButtonState state, Color *fill, Color *border, Col
     }
 }
 
+static float UiScale(void) {
+    return (gUiTextScalePreset == UI_TEXT_SCALE_LARGE) ? 1.25f : 1.0f;
+}
+
+static int UIFont(int size) {
+    int scaled = (int)(size * UiScale() + 0.5f);
+    return scaled < 8 ? 8 : scaled;
+}
+
 static void DrawMenuButton(Rectangle rect, const char* label, int fontSize, UiButtonState state) {
     Color fill, border, text;
     GetButtonColors(state, &fill, &border, &text);
+    int scaledFont = UIFont(fontSize);
     DrawRectangleRounded(rect, 0.1f, 6, fill);
     DrawRectangleRoundedLines(rect, 0.1f, 6, border);
-    int textW = MeasureText(label, fontSize);
-    DrawText(label, (int)(rect.x + (rect.width - textW) * 0.5f), (int)(rect.y + (rect.height - fontSize) * 0.5f), fontSize, text);
+    int textW = MeasureText(label, scaledFont);
+    DrawText(label, (int)(rect.x + (rect.width - textW) * 0.5f), (int)(rect.y + (rect.height - scaledFont) * 0.5f), scaledFont, text);
 }
 
 static void DrawModalChrome(Rectangle panel) {
@@ -71,7 +83,7 @@ Rectangle GetMenuPanelRect(MenuState menu, int screenW, int screenH) {
     else if (menu == MENU_BUILD) { panelW = 520; panelH = 450; }
     else if (menu == MENU_RESEARCH) { panelW = 450; panelH = 470; }
     else if (menu == MENU_SETTINGS) { panelW = 420; panelH = 360; }
-    else if (menu == MENU_SAVE) { panelW = 500; panelH = 400; }
+    else if (menu == MENU_SAVE) { panelW = 560; panelH = 440; }
     return (Rectangle){(float)((screenW - panelW) / 2), (float)((screenH - panelH) / 2), (float)panelW, (float)panelH};
 }
 
@@ -102,6 +114,16 @@ static const char* GetBuildModeName(BuildMode mode) {
         case BUILD_SMELTER: return "Smelter";
         case BUILD_BARRACKS: return "Barracks";
         case BUILD_MONUMENT: return "Monument";
+        default: return "Unknown";
+    }
+}
+
+static const char* GetAgeLabel(Age age) {
+    switch (age) {
+        case AGE_STONE: return "Stone";
+        case AGE_BRONZE: return "Bronze";
+        case AGE_IRON: return "Iron";
+        case AGE_MEDIEVAL: return "Medieval";
         default: return "Unknown";
     }
 }
@@ -294,13 +316,37 @@ void DrawResearchPanel(int advancedFarming, float farmingResearch, int metalwork
 }
 
 Rectangle GetSettlementPanelRect(int screenWidth, int screenHeight) {
-    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 260, screenWidth, screenHeight);
+    AnchorRect statsPanelAnchor = GetAnchoredRect(ANCHOR_TOP_RIGHT, -16, 138, 244, 320, screenWidth, screenHeight);
     return (Rectangle){statsPanelAnchor.x, statsPanelAnchor.y, statsPanelAnchor.width, statsPanelAnchor.height};
 }
 
 Rectangle GetSettlementPanelCloseRect(int screenWidth, int screenHeight) {
     Rectangle panel = GetSettlementPanelRect(screenWidth, screenHeight);
     return (Rectangle){panel.x + panel.width - 30.0f, panel.y + 8.0f, 20.0f, 20.0f};
+}
+
+Rectangle GetSettlementPanelReopenRect(int screenWidth, int screenHeight) {
+    Rectangle panel = GetSettlementPanelRect(screenWidth, screenHeight);
+    return (Rectangle){panel.x + panel.width - 166.0f, panel.y - 34.0f, 166.0f, 28.0f};
+}
+
+Rectangle GetInfoPanelRect(int screenWidth, int screenHeight) {
+    Rectangle settlementPanel = GetSettlementPanelRect(screenWidth, screenHeight);
+    float panelW = 292.0f;
+    float panelH = 178.0f;
+    float panelX = settlementPanel.x + settlementPanel.width - panelW;
+    float panelY = settlementPanel.y + settlementPanel.height + 12.0f;
+    return (Rectangle){panelX, panelY, panelW, panelH};
+}
+
+Rectangle GetInfoPanelCloseRect(int screenWidth, int screenHeight) {
+    Rectangle panel = GetInfoPanelRect(screenWidth, screenHeight);
+    return (Rectangle){panel.x + panel.width - 30.0f, panel.y + 8.0f, 20.0f, 20.0f};
+}
+
+Rectangle GetInfoPanelReopenRect(int screenWidth, int screenHeight) {
+    Rectangle panel = GetInfoPanelRect(screenWidth, screenHeight);
+    return (Rectangle){panel.x + panel.width - 166.0f, panel.y - 34.0f, 166.0f, 28.0f};
 }
 
 void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenWidth, int screenHeight) {
@@ -364,10 +410,59 @@ void DrawSettlementStatsPanel(SettlementStats stats, BuildMode mode, int screenW
     y += spacing;
     DrawCircle(statsPanelX + 16, y + 5, 3, (Color){200, 180, 100, 200});
     DrawText(TextFormat("Working: %d", stats.workingGatherers), statsPanelX + 26, y, 11, (Color){200, 200, 200, 255});
+
+    y += spacing + 2;
+    DrawLine(statsPanelX + 12, y, statsPanelX + statsPanelW - 12, y, (Color){100, 90, 80, 150});
+    y += 10;
+    DrawText("Specializations", statsPanelX + 12, y, 10, (Color){180, 170, 160, 220});
+    y += 14;
+    DrawText(TextFormat("None: %d  Farmer: %d", stats.specNone, stats.specFarmer), statsPanelX + 14, y, 10, (Color){200, 200, 200, 255});
+    y += 14;
+    DrawText(TextFormat("Miner: %d  Smith: %d", stats.specMiner, stats.specSmith), statsPanelX + 14, y, 10, (Color){200, 200, 200, 255});
+    y += 14;
+    DrawText(TextFormat("Guard: %d", stats.specGuard), statsPanelX + 14, y, 10, (Color){200, 200, 200, 255});
     
-    y += spacing;
+    y += spacing + 4;
     DrawText("Selected Build", statsPanelX + 12, y + 2, 10, (Color){180, 170, 160, 220});
     DrawText(modeName, statsPanelX + 12, y + 14, 12, (Color){255, 200, 100, 255});
+}
+
+void DrawInfoPanel(const char* objectiveTitle, const char* objectiveProgress, bool objectiveComplete,
+                   int militiaCount, int barbarianCount, int waveCount, const char *waveTypeText,
+                   int guardCount, int spearCount, int skirmisherCount, const char *counterplayHint,
+                   int screenWidth, int screenHeight) {
+    Rectangle panelRect = GetInfoPanelRect(screenWidth, screenHeight);
+    Rectangle closeRect = GetInfoPanelCloseRect(screenWidth, screenHeight);
+    int panelX = (int)panelRect.x;
+    int panelY = (int)panelRect.y;
+    int panelW = (int)panelRect.width;
+
+    DrawRectangle(panelX, panelY, panelW, (int)panelRect.height, (Color){40, 35, 30, 240});
+    DrawRectangle(panelX, panelY, panelW, 3, (Color){200, 150, 80, 255});
+    DrawRectangleLines(panelX, panelY, panelW, (int)panelRect.height, (Color){150, 120, 80, 200});
+
+    DrawText("OBJECTIVES + COMBAT", panelX + 12, panelY + 10, UIFont(13), (Color){255, 200, 100, 255});
+    DrawRectangleRec(closeRect, (Color){70, 60, 54, 220});
+    DrawRectangleLinesEx(closeRect, 1.0f, (Color){150, 120, 90, 220});
+    DrawText("x", (int)closeRect.x + 6, (int)closeRect.y + 2, UIFont(14), (Color){220, 180, 140, 255});
+
+    DrawText("Objective", panelX + 12, panelY + 30, UIFont(10), (Color){180, 170, 160, 220});
+    DrawText(objectiveTitle ? objectiveTitle : "No objective", panelX + 12, panelY + 44, UIFont(12),
+             objectiveComplete ? (Color){140, 220, 150, 255} : (Color){220, 214, 204, 255});
+    DrawText(objectiveProgress ? objectiveProgress : "", panelX + 12, panelY + 60, UIFont(11), (Color){200, 190, 175, 230});
+
+    DrawLine(panelX + 12, panelY + 78, panelX + panelW - 12, panelY + 78, (Color){100, 90, 80, 150});
+    bool combatEmergency = (waveCount > 0 && barbarianCount > militiaCount);
+    DrawText(TextFormat("%s Militia %d | Enemy %d | Wave %d",
+             combatEmergency ? "[!!]" : "[i]", militiaCount, barbarianCount, waveCount),
+             panelX + 12, panelY + 88, UIFont(11),
+             combatEmergency ? (Color){255, 170, 170, 240} : (Color){185, 198, 214, 235});
+    DrawText(TextFormat("Type: %s", waveTypeText != NULL ? waveTypeText : "None"),
+             panelX + 12, panelY + 104, UIFont(10), (Color){206, 176, 136, 225});
+    DrawText(TextFormat("Roles G:%d S:%d K:%d", guardCount, spearCount, skirmisherCount),
+             panelX + 12, panelY + 118, UIFont(10), (Color){170, 205, 225, 225});
+    DrawText(counterplayHint ? counterplayHint : "Mix militia roles for counterplay.",
+             panelX + 12, panelY + 134, UIFont(10), (Color){184, 194, 170, 225});
 }
 
 void DrawBuildMenuBar(void) {
@@ -411,50 +506,53 @@ void DrawTileTooltip(const char* tip, Vector2 mousePos, int screenW, int screenH
 void DrawStatusMessage(const char* msg) {
     if (msg == NULL || msg[0] == '\0') return;
     int panelW = 700;
-    int panelH = 34;
+    int panelH = (int)(34 * UiScale());
     int panelX = (1280 - panelW) / 2;
     int panelY = 174;
+    int msgFont = UIFont(14);
     DrawRectangle(panelX, panelY, panelW, panelH, UI_PANEL_BG);
     DrawRectangle(panelX, panelY, panelW, 3, UI_PANEL_ACCENT);
     DrawRectangleLines(panelX, panelY, panelW, panelH, UI_PANEL_BORDER);
-    DrawText(msg, panelX + 14, panelY + 9, 14, (Color){236, 198, 124, 255});
+    DrawText(TextFormat("Status: %s", msg), panelX + 14, panelY + (int)(7 * UiScale()), msgFont, (Color){236, 198, 124, 255});
 }
 
 void DrawOnboardingHint(const char* msg, int screenWidth, int screenHeight) {
     if (msg == NULL || msg[0] == '\0') return;
     int panelW = 520;
-    int panelH = 28;
+    int panelH = (int)(28 * UiScale());
     int panelX = (screenWidth - panelW) / 2;
     int panelY = screenHeight - 138;
     DrawRectangle(panelX, panelY, panelW, panelH, (Color){35, 45, 60, 210});
     DrawRectangle(panelX, panelY, panelW, 2, (Color){120, 170, 230, 230});
     DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){90, 130, 180, 180});
-    DrawText(msg, panelX + 10, panelY + 7, 12, (Color){190, 220, 255, 240});
+    DrawText(msg, panelX + 10, panelY + (int)(6 * UiScale()), UIFont(12), (Color){190, 220, 255, 240});
 }
 
 void DrawStarvationWarning(bool isStarving, bool noFood, int food, int villagerCount, int screenHeight, int screenWidth) {
     if (isStarving && noFood) {
         int panelW = 700;
-        int panelH = 40;
+        int panelH = (int)(52 * UiScale());
         int panelX = (screenWidth - panelW) / 2;
         int panelY = 174;
         
         DrawRectangle(panelX, panelY, panelW, panelH, UI_STATE_DANGER);
         DrawRectangle(panelX, panelY, panelW, 3, UI_STATE_DANGER_BORDER);
         DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){185, 92, 88, 220});
-        
-        DrawText("NO FOOD - BUILD GATHERERS! Population will decline", panelX + 14, panelY + 12, 14, (Color){255, 150, 150, 255});
+        for (int x = panelX + 8; x < panelX + panelW - 8; x += 22) {
+            DrawLine(x, panelY + panelH - 14, x + 10, panelY + panelH - 4, (Color){240, 180, 170, 120});
+        }
+        DrawText("[!!] CRITICAL STARVATION", panelX + 14, panelY + (int)(6 * UiScale()), UIFont(15), (Color){255, 220, 220, 255});
+        DrawText(TextFormat("Food %d for %d villagers - build gatherers now", food, villagerCount), panelX + 14, panelY + (int)(26 * UiScale()), UIFont(13), (Color){255, 180, 170, 255});
     } else if (isStarving) {
         int panelW = 700;
-        int panelH = 34;
+        int panelH = (int)(40 * UiScale());
         int panelX = (screenWidth - panelW) / 2;
         int panelY = 174;
         
         DrawRectangle(panelX, panelY, panelW, panelH, UI_STATE_WARNING);
         DrawRectangle(panelX, panelY, panelW, 3, UI_STATE_WARNING_BORDER);
         DrawRectangleLines(panelX, panelY, panelW, panelH, (Color){176, 132, 86, 220});
-        
-        DrawText("LOW FOOD - Production declining", panelX + 14, panelY + 9, 14, (Color){255, 220, 150, 255});
+        DrawText("[!] LOW FOOD - production declining", panelX + 14, panelY + (int)(10 * UiScale()), UIFont(14), (Color){255, 235, 185, 255});
     }
 }
 
@@ -739,14 +837,15 @@ void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int lo
     int upgradesY = panelY + 346;
     DrawLine(panelX + 20, upgradesY - 10, panelX + panelW - 20, upgradesY - 10, (Color){100, 90, 80, 130});
     DrawText("BUILDING UPGRADES", panelX + 30, upgradesY, 14, (Color){230, 190, 120, 240});
-    DrawText(TextFormat("[8/O] Smelter L%d (need Logistics/Trade Network)", smelterUpgradeLevel), panelX + 30, upgradesY + 24, 12, (Color){190, 190, 190, 220});
+    DrawText(TextFormat("[8] Smelter L%d (need Logistics/Trade Network)", smelterUpgradeLevel), panelX + 30, upgradesY + 24, 12, (Color){190, 190, 190, 220});
     DrawText(TextFormat("[9] Workshop L%d (need Logistics/Trade Network)", workshopUpgradeLevel), panelX + 30, upgradesY + 42, 12, (Color){190, 190, 190, 220});
     DrawText(TextFormat("[J] Tavern L%d (need Logistics I)", tavernUpgradeLevel), panelX + 30, upgradesY + 60, 12, (Color){190, 190, 190, 220});
     DrawText(TextFormat("[G] Barracks L%d (need Command Drills I)", barracksUpgradeLevel), panelX + 30, upgradesY + 78, 12, (Color){190, 190, 190, 220});
+    DrawText("[V] Frontier Doctrine (after Frontier Accord step 1)", panelX + 30, upgradesY + 96, 12, (Color){170, 205, 235, 230});
 
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Press 1-9/J/G, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Press 1-9/J/G/V, or click outside/X/ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
 void DrawMenuSettings(int screenW, int screenH) {
@@ -762,37 +861,79 @@ void DrawMenuSettings(int screenW, int screenH) {
     DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
-    DrawText("SETTINGS", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
+    DrawText("SETTINGS", panelX + 30, panelY + 15, UIFont(24), (Color){255, 200, 100, 255});
     
     int itemY = panelY + 65;
     int itemSpacing = 50;
     
     // Settings options with icons
     DrawCircle(panelX + 20, itemY + 10, 3, (Color){200, 150, 80, 200});
-    DrawText("Graphics", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
-    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
+    DrawText("Graphics", panelX + 30, itemY, UIFont(16), (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, UIFont(13), (Color){150, 150, 150, 200});
     
     itemY += itemSpacing;
     DrawCircle(panelX + 20, itemY + 10, 3, (Color){150, 180, 220, 200});
-    DrawText("Audio", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
-    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
+    DrawText("Audio", panelX + 30, itemY, UIFont(16), (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, UIFont(13), (Color){150, 150, 150, 200});
     
     itemY += itemSpacing;
     DrawCircle(panelX + 20, itemY + 10, 3, (Color){200, 100, 100, 200});
-    DrawText("Difficulty", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
-    DrawText("Future upgrade", panelX + 160, itemY, 13, (Color){150, 150, 150, 200});
+    DrawText("Difficulty", panelX + 30, itemY, UIFont(16), (Color){200, 200, 200, 255});
+    DrawText("Future upgrade", panelX + 160, itemY, UIFont(13), (Color){150, 150, 150, 200});
     
     itemY += itemSpacing;
     DrawCircle(panelX + 20, itemY + 10, 3, (Color){150, 200, 150, 200});
-    DrawText("Help", panelX + 30, itemY, 16, (Color){200, 200, 200, 255});
-    DrawText("Press H in-game", panelX + 160, itemY, 13, (Color){150, 200, 150, 200});
+    DrawText("Help", panelX + 30, itemY, UIFont(16), (Color){200, 200, 200, 255});
+    DrawText("Press H in-game", panelX + 160, itemY, UIFont(13), (Color){150, 200, 150, 200});
+
+    int scaleY = panelY + panelH - 88;
+    Rectangle defaultScaleRect = {(float)(panelX + 30), (float)scaleY, 120.0f, 30.0f};
+    Rectangle largeScaleRect = {(float)(panelX + 162), (float)scaleY, 120.0f, 30.0f};
+    UiButtonState defaultState = (gUiTextScalePreset == UI_TEXT_SCALE_DEFAULT) ? UI_BTN_ACTIVE : (CheckCollisionPointRec(mouse, defaultScaleRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    UiButtonState largeState = (gUiTextScalePreset == UI_TEXT_SCALE_LARGE) ? UI_BTN_ACTIVE : (CheckCollisionPointRec(mouse, largeScaleRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawText("Text Scale", panelX + 30, scaleY - 18, UIFont(12), (Color){195, 185, 175, 230});
+    DrawMenuButton(defaultScaleRect, "Default", 13, defaultState);
+    DrawMenuButton(largeScaleRect, "Large", 13, largeState);
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    DrawText("Click scale buttons, outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, UIFont(12), (Color){200, 150, 80, 255});
 }
 
-void DrawSaveLoadMenu(int screenW, int screenH) {
+bool HandleMenuSettingsClick(Vector2 mouse, int screenW, int screenH) {
+    Rectangle panel = GetMenuPanelRect(MENU_SETTINGS, screenW, screenH);
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    int panelH = (int)panel.height;
+    int scaleY = panelY + panelH - 88;
+    Rectangle defaultScaleRect = {(float)(panelX + 30), (float)scaleY, 120.0f, 30.0f};
+    Rectangle largeScaleRect = {(float)(panelX + 162), (float)scaleY, 120.0f, 30.0f};
+    if (CheckCollisionPointRec(mouse, defaultScaleRect)) {
+        gUiTextScalePreset = UI_TEXT_SCALE_DEFAULT;
+        return true;
+    }
+    if (CheckCollisionPointRec(mouse, largeScaleRect)) {
+        gUiTextScalePreset = UI_TEXT_SCALE_LARGE;
+        return true;
+    }
+    return false;
+}
+
+static void FormatSaveSlotTimestamp(time_t ts, char *out, int outSize) {
+    if (ts <= 0) {
+        snprintf(out, outSize, "Unknown time");
+        return;
+    }
+    struct tm localTm = {0};
+#if defined(_WIN32)
+    localtime_s(&localTm, &ts);
+#else
+    localtime_r(&ts, &localTm);
+#endif
+    strftime(out, outSize, "%Y-%m-%d %H:%M", &localTm);
+}
+
+void DrawSaveLoadMenu(int screenW, int screenH, const SaveSlotMetadata slotMeta[MAX_SAVE_SLOTS], int hoveredSlot, bool hoverIsSave, const char *actionHint) {
     DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
     Rectangle panel = GetMenuPanelRect(MENU_SAVE, screenW, screenH);
     Rectangle closeRect = GetMenuCloseRect(MENU_SAVE, screenW, screenH);
@@ -805,47 +946,78 @@ void DrawSaveLoadMenu(int screenW, int screenH) {
     DrawMenuButton(closeRect, "X", 14, CheckCollisionPointRec(mouse, closeRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
     
     // Title
-    DrawText("SAVE & LOAD GAME", panelX + 30, panelY + 15, 24, (Color){255, 200, 100, 255});
+    DrawText("SAVE & LOAD GAME", panelX + 30, panelY + 15, UIFont(24), (Color){255, 200, 100, 255});
     
     // Two columns: Save and Load
-    int colWidth = (panelW - 60) / 2;
+    int colWidth = (panelW - 70) / 2;
     int col1X = panelX + 20;
-    int col2X = panelX + 20 + colWidth + 20;
+    int col2X = panelX + 30 + colWidth;
     int contentY = panelY + 65;
     
     // SAVE COLUMN
-    DrawText("SAVE GAME", col1X, contentY, 18, (Color){200, 200, 200, 255});
+    DrawText("SAVE GAME", col1X, contentY, UIFont(18), (Color){200, 200, 200, 255});
     DrawLine(col1X, contentY + 22, col1X + colWidth, contentY + 22, (Color){100, 90, 80, 150});
     
-    int slotY = contentY + 40;
-    int slotSpacing = 50;
+    int slotY = contentY + 36;
+    int slotSpacing = 58;
     
-    for (int i = 1; i <= 5; i++) {
-        Rectangle slot = {(float)col1X, (float)slotY, (float)colWidth, 40};
-        DrawMenuButton(slot, TextFormat("Slot %d", i), 14, CheckCollisionPointRec(mouse, slot) ? UI_BTN_HOVER : UI_BTN_NORMAL);
-        
-        DrawText("Click to save", col1X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
-        
+    for (int i = 0; i < MAX_SAVE_SLOTS; i++) {
+        Rectangle slot = {(float)col1X, (float)slotY, (float)colWidth, 48};
+        bool isHovered = CheckCollisionPointRec(mouse, slot);
+        DrawMenuButton(slot, TextFormat("Slot %d", i + 1), 14, isHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+
+        const SaveSlotMetadata *meta = &slotMeta[i];
+        if (!meta->exists) {
+            DrawText("Empty slot", col1X + 92, slotY + 7, UIFont(12), (Color){168, 164, 158, 210});
+            DrawText("Click to save current run", col1X + 92, slotY + 24, UIFont(11), (Color){140, 140, 140, 185});
+        } else {
+            char summary[96] = "";
+            char stamp[64] = "";
+            FormatSaveSlotTimestamp(meta->timestamp, stamp, sizeof(stamp));
+            snprintf(summary, sizeof(summary), "%s Age | Pop %d | F:%d W:%d", meta->is_compatible ? GetAgeLabel(meta->age) : "Unreadable", meta->population, meta->food, meta->wood);
+            DrawText(summary, col1X + 92, slotY + 7, UIFont(12), meta->is_compatible ? (Color){176, 196, 168, 225} : (Color){206, 138, 128, 220});
+            DrawText(stamp, col1X + 92, slotY + 24, UIFont(11), (Color){140, 140, 140, 185});
+        }
         slotY += slotSpacing;
     }
     
     // LOAD COLUMN
-    DrawText("LOAD GAME", col2X, contentY, 18, (Color){200, 200, 200, 255});
+    DrawText("LOAD GAME", col2X, contentY, UIFont(18), (Color){200, 200, 200, 255});
     DrawLine(col2X, contentY + 22, col2X + colWidth, contentY + 22, (Color){100, 90, 80, 150});
     
     slotY = contentY + 40;
-    for (int i = 1; i <= 5; i++) {
-        Rectangle slot = {(float)col2X, (float)slotY, (float)colWidth, 40};
-        DrawMenuButton(slot, TextFormat("Slot %d", i), 14, CheckCollisionPointRec(mouse, slot) ? UI_BTN_HOVER : UI_BTN_NORMAL);
-        
-        DrawText("Click to load", col2X + 100, slotY + 8, 12, (Color){150, 150, 150, 180});
-        
+    for (int i = 0; i < MAX_SAVE_SLOTS; i++) {
+        Rectangle slot = {(float)col2X, (float)slotY, (float)colWidth, 48};
+        bool isHovered = CheckCollisionPointRec(mouse, slot);
+        DrawMenuButton(slot, TextFormat("Slot %d", i + 1), 14, isHovered ? UI_BTN_HOVER : UI_BTN_NORMAL);
+
+        const SaveSlotMetadata *meta = &slotMeta[i];
+        if (!meta->exists) {
+            DrawText("Empty slot", col2X + 92, slotY + 7, UIFont(12), (Color){168, 164, 158, 210});
+            DrawText("Nothing to load", col2X + 92, slotY + 24, UIFont(11), (Color){140, 140, 140, 185});
+        } else if (!meta->is_compatible) {
+            DrawText("Needs migration / incompatible", col2X + 92, slotY + 7, UIFont(12), (Color){214, 142, 126, 220});
+            DrawText("Try another slot or newer build", col2X + 92, slotY + 24, UIFont(11), (Color){170, 140, 126, 200});
+        } else {
+            char summary[96] = "";
+            char stamp[64] = "";
+            FormatSaveSlotTimestamp(meta->timestamp, stamp, sizeof(stamp));
+            snprintf(summary, sizeof(summary), "%s Age | Pop %d | S:%d M:%d", GetAgeLabel(meta->age), meta->population, meta->stone, meta->metal);
+            DrawText(summary, col2X + 92, slotY + 7, UIFont(12), (Color){176, 196, 168, 225});
+            DrawText(stamp, col2X + 92, slotY + 24, UIFont(11), (Color){140, 140, 140, 185});
+        }
         slotY += slotSpacing;
     }
     
     // Instructions at bottom
     DrawLine(panelX + 20, panelY + panelH - 40, panelX + panelW - 20, panelY + panelH - 40, (Color){100, 90, 80, 150});
-    DrawText("Click outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
+    if (actionHint && actionHint[0]) {
+        DrawText(actionHint, panelX + 26, panelY + panelH - 25, UIFont(12), (Color){210, 186, 142, 245});
+    } else if (hoveredSlot >= 0 && hoveredSlot < MAX_SAVE_SLOTS) {
+        DrawText(hoverIsSave ? "Click to overwrite this slot." : "Click to load this slot.", panelX + 26, panelY + panelH - 25, UIFont(12), (Color){210, 186, 142, 245});
+    } else {
+        DrawText("Mouse-first: click slot to save/load, outside/X/ESC to close", panelX + 26, panelY + panelH - 25, UIFont(12), (Color){200, 150, 80, 255});
+    }
 }
 
 MenuState HandleMenuInput(MenuState currentMenu) {
@@ -859,6 +1031,18 @@ MenuState HandleMenuInput(MenuState currentMenu) {
 void InitializeUI(void) {
     // Initialize any UI-related resources here
     // Currently empty, but reserved for future initialization
+}
+
+void SetUITextScalePreset(UITextScalePreset preset) {
+    gUiTextScalePreset = (preset == UI_TEXT_SCALE_LARGE) ? UI_TEXT_SCALE_LARGE : UI_TEXT_SCALE_DEFAULT;
+}
+
+UITextScalePreset GetUITextScalePreset(void) {
+    return gUiTextScalePreset;
+}
+
+float GetUITextScale(void) {
+    return UiScale();
 }
 
 void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, int screenWidth, int screenHeight) {
@@ -876,11 +1060,26 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
                        int ore, int goods,
                        int smelterOutput, int workshopOutput,
                        bool smelterBlocked, bool workshopBlocked,
+                       int logisticsConnected, int logisticsStrained, int logisticsIsolated,
+                       int logisticsDroppedFood, int logisticsDroppedOre, int logisticsDroppedGoods,
                        int smelterUpgradeLevel, int workshopUpgradeLevel,
                        int tavernUpgradeLevel, int barracksUpgradeLevel,
                        VillagerWorkPolicy workPolicy, bool emergencyPolicy,
                        bool rallyActive, bool defenseActive, int targetPriority,
+                       int guardCount, int spearCount, int skirmisherCount,
+                       const char *counterplayHint,
+                       int territoryCoreTiles, int territoryFrontierTiles,
+                       float territoryProdBonusPct, float territoryDefenseBonusPct,
                        Age age, int screenWidth, int screenHeight) {
+    int font9 = UIFont(9);
+    int font10 = UIFont(10);
+    int font13 = UIFont(13);
+    bool foodCritical = (food <= 0);
+    bool foodLow = (food < storageCap * 0.3f);
+    bool stabilityCritical = (stability < 33.0f);
+    bool combatEmergency = (waveCount > 0 && barbarianCount > militiaCount);
+    bool hasEmergency = foodCritical || stabilityCritical || combatEmergency;
+
     // Bottom bar dimensions (like AoE)
     int barHeight = 104;
     int barY = screenHeight - barHeight;
@@ -910,30 +1109,30 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     FormatCompactInt(waveCount, waveBuf, sizeof(waveBuf));
     
     // === SECTION 1: Resources ===
-    DrawText("RESOURCES", sectionX, labelY, 10, (Color){255, 200, 100, 255});
+    DrawText("RESOURCES", sectionX, labelY, font10, (Color){255, 200, 100, 255});
     
     // Food
     DrawCircle(sectionX + 6, valueY + 1, 3, (Color){100, 200, 100, 255});
-    DrawText(foodBuf, sectionX + 16, valueY - 4, 13, 
-        food < storageCap * 0.3f ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
+    DrawText(foodBuf, sectionX + 16, valueY - 4, font13,
+        foodLow ? (Color){255, 100, 100, 255} : (Color){200, 200, 200, 255});
     
     // Wood
     DrawCircle(sectionX + colSpacing + 6, valueY + 1, 3, (Color){180, 140, 80, 255});
-    DrawText(woodBuf, sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(woodBuf, sectionX + colSpacing + 16, valueY - 4, font13, (Color){200, 200, 200, 255});
     
     // Stone
     DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){140, 140, 140, 255});
-    DrawText(stoneBuf, sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(stoneBuf, sectionX + colSpacing * 2 + 16, valueY - 4, font13, (Color){200, 200, 200, 255});
     
     // Metal
     DrawCircle(sectionX + colSpacing * 3 + 6, valueY + 1, 3, (Color){255, 220, 100, 255});
-    DrawText(metalBuf, sectionX + colSpacing * 3 + 16, valueY - 4, 13, (Color){200, 200, 200, 255});
+    DrawText(metalBuf, sectionX + colSpacing * 3 + 16, valueY - 4, font13, (Color){200, 200, 200, 255});
     
     // Resource labels below numbers (small)
-    DrawText("Food", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
-    DrawText("Wood", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
-    DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
-    DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawText("Food", sectionX + 16, subLabelY, font9, (Color){150, 150, 150, 220});
+    DrawText("Wood", sectionX + colSpacing + 16, subLabelY, font9, (Color){150, 150, 150, 220});
+    DrawText("Stone", sectionX + colSpacing * 2 + 16, subLabelY, font9, (Color){150, 150, 150, 220});
+    DrawText("Metal", sectionX + colSpacing * 3 + 16, subLabelY, font9, (Color){150, 150, 150, 220});
 
     // Stability indicator (moved from removed top panel)
     Color stabilityColor = (stability >= 66.0f) ? (Color){100, 200, 100, 255} :
@@ -943,63 +1142,77 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
     float stabilityFillW = (stability / 100.0f) * stabilityBarW;
     if (stabilityFillW < 0.0f) stabilityFillW = 0.0f;
     if (stabilityFillW > stabilityBarW) stabilityFillW = stabilityBarW;
-    DrawText("Stability", sectionX + 310, subLabelY, 9, (Color){150, 150, 150, 220});
+    DrawText(stabilityCritical ? "Stability [!]" : "Stability [OK]", sectionX + 310, subLabelY, font9, (Color){150, 150, 150, 220});
     DrawRectangle(sectionX + 364, subLabelY + 2, (int)stabilityBarW, 8, (Color){80, 75, 70, 220});
     DrawRectangle(sectionX + 364, subLabelY + 2, (int)stabilityFillW, 8, stabilityColor);
     DrawRectangleLines(sectionX + 364, subLabelY + 2, (int)stabilityBarW, 8, (Color){130, 115, 95, 220});
-    DrawText(TextFormat("%.0f%%", stability), sectionX + 500, subLabelY, 9, stabilityColor);
+    DrawText(TextFormat("%.0f%%", stability), sectionX + 500, subLabelY, font9, stabilityColor);
 
     // Economy throughput line (ore -> metal -> goods)
-    DrawText(TextFormat("Ore %s  ->  Metal %s  ->  Goods %s", oreBuf, metalBuf, goodsBuf), sectionX, econY, 10, (Color){170, 170, 170, 225});
+    DrawText(TextFormat("Ore %s  ->  Metal %s  ->  Goods %s", oreBuf, metalBuf, goodsBuf), sectionX, econY, font10, (Color){170, 170, 170, 225});
     DrawText(TextFormat("Smelter %+d%s  Workshop %+d%s",
              smelterOutput, smelterBlocked ? " (blocked)" : "",
              workshopOutput, workshopBlocked ? " (blocked)" : ""),
-             sectionX + 250, econY, 10, (Color){200, 170, 120, 225});
+             sectionX + 250, econY, font10, (Color){200, 170, 120, 225});
+    Color logisticsColor = logisticsIsolated > 0 ? (Color){255, 110, 110, 230} :
+                           logisticsStrained > 0 ? (Color){255, 205, 120, 230} :
+                           (Color){140, 220, 160, 230};
+    DrawText(TextFormat("Route C:%d S:%d I:%d  Lost F:%d O:%d G:%d",
+             logisticsConnected, logisticsStrained, logisticsIsolated,
+             logisticsDroppedFood, logisticsDroppedOre, logisticsDroppedGoods),
+             sectionX + 250, econY + 14, font10, logisticsColor);
     DrawText(TextFormat("Upgrades S:%d W:%d T:%d B:%d",
              smelterUpgradeLevel, workshopUpgradeLevel, tavernUpgradeLevel, barracksUpgradeLevel),
-             sectionX + 560, econY, 10, (Color){200, 190, 140, 225});
+             sectionX + 620, econY, font10, (Color){200, 190, 140, 225});
 
     const char *policyName = "Balanced";
     if (workPolicy == WORK_POLICY_FOOD) policyName = "Food";
     else if (workPolicy == WORK_POLICY_INDUSTRY) policyName = "Industry";
     DrawText(TextFormat("Policy: %s%s  [F]=Food [I]=Industry [B]=Balanced",
              policyName, emergencyPolicy ? " (Emergency)" : ""),
-             sectionX, econY + 14, 10, (Color){160, 190, 210, 225});
+             sectionX, econY + 28, font10, (Color){160, 190, 210, 225});
     const char *prio = (targetPriority == 1) ? "Weakest" : (targetPriority == 2) ? "Strongest" : "Nearest";
     DrawText(TextFormat("Combat Cmd: Rally[%s] Defense[%s] Priority[%s]",
              rallyActive ? "ON" : "OFF",
              defenseActive ? "ON" : "OFF",
              prio),
-             sectionX + 520, econY + 14, 10, (Color){210, 170, 170, 225});
+             sectionX + 520, econY + 28, font10, (Color){210, 170, 170, 225});
+    DrawText(TextFormat("Territory C:%d F:%d | Prod %+d%% | Guard %+d%%",
+             territoryCoreTiles, territoryFrontierTiles,
+             (int)(territoryProdBonusPct + (territoryProdBonusPct >= 0.0f ? 0.5f : -0.5f)),
+             (int)(territoryDefenseBonusPct + (territoryDefenseBonusPct >= 0.0f ? 0.5f : -0.5f))),
+             sectionX + 520, econY + 40, font10, (Color){145, 205, 225, 225});
     
     sectionX += 460;
     
     // === SECTION 2: Combat Status ===
     if (waveCount > 0) {
-        DrawText("COMBAT", sectionX, labelY, 10, (Color){255, 100, 100, 255});
+        DrawText(combatEmergency ? "COMBAT [!!]" : "COMBAT", sectionX, labelY, font10, (Color){255, 100, 100, 255});
         
         // Militia
         DrawCircle(sectionX + 6, valueY + 1, 3, (Color){50, 120, 200, 255});
-        DrawText(militiaBuf, sectionX + 16, valueY - 4, 13, (Color){50, 120, 200, 255});
-        DrawText("Militia", sectionX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+        DrawText(militiaBuf, sectionX + 16, valueY - 4, font13, (Color){50, 120, 200, 255});
+        DrawText("Militia", sectionX + 16, subLabelY, font9, (Color){150, 150, 150, 220});
         
         // Barbarians
         DrawCircle(sectionX + colSpacing + 6, valueY + 1, 3, (Color){200, 80, 80, 255});
-        DrawText(barbarianBuf, sectionX + colSpacing + 16, valueY - 4, 13, (Color){200, 80, 80, 255});
-        DrawText("Enemy", sectionX + colSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+        DrawText(barbarianBuf, sectionX + colSpacing + 16, valueY - 4, font13, (Color){200, 80, 80, 255});
+        DrawText("Enemy", sectionX + colSpacing + 16, subLabelY, font9, (Color){150, 150, 150, 220});
         
         // Wave
         DrawCircle(sectionX + colSpacing * 2 + 6, valueY + 1, 3, (Color){255, 200, 80, 255});
-        DrawText(waveBuf, sectionX + colSpacing * 2 + 16, valueY - 4, 13, (Color){255, 200, 80, 255});
-        DrawText("Wave", sectionX + colSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
-        DrawText(TextFormat("Type: %s", waveTypeText != NULL ? waveTypeText : "None"), sectionX + 16, econY, 10, (Color){230, 180, 120, 230});
+        DrawText(waveBuf, sectionX + colSpacing * 2 + 16, valueY - 4, font13, (Color){255, 200, 80, 255});
+        DrawText("Wave", sectionX + colSpacing * 2 + 16, subLabelY, font9, (Color){150, 150, 150, 220});
+        DrawText(TextFormat("Type: %s", waveTypeText != NULL ? waveTypeText : "None"), sectionX + 16, econY, font10, (Color){230, 180, 120, 230});
+        DrawText(TextFormat("Roles G:%d S:%d K:%d", guardCount, spearCount, skirmisherCount),
+                 sectionX + 16, econY + 14, font10, (Color){170, 210, 228, 225});
     }
     
     sectionX += 240;
     
     // === SECTION 3: Research Status ===
     if (age >= AGE_BRONZE) {
-        DrawText("RESEARCH", sectionX, labelY, 10, (Color){150, 200, 150, 255});
+        DrawText("RESEARCH", sectionX, labelY, font10, (Color){150, 200, 150, 255});
         
         int researchX = sectionX;
         int researchSpacing = 76;
@@ -1008,24 +1221,40 @@ void DrawGameBottomBar(int food, int wood, int stone, int metal, int storageCap,
         Color farmColor = (advancedFarming == 2) ? (Color){100, 200, 100, 255} : (advancedFarming == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
         const char *farmStatus = (advancedFarming == 2) ? "✓" : (advancedFarming == 1) ? "↻" : "-";
         DrawCircle(researchX + 4, valueY + 1, 2, farmColor);
-        DrawText(farmStatus, researchX + 12, valueY - 4, 12, farmColor);
-        DrawText("Farm", researchX + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+        DrawText(farmStatus, researchX + 12, valueY - 4, UIFont(12), farmColor);
+        DrawText("Farm", researchX + 16, subLabelY, font9, (Color){150, 150, 150, 220});
         
         // Metal
         Color metalColor = (metalworking == 2) ? (Color){100, 200, 100, 255} : (metalworking == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
         const char *metalStatus = (metalworking == 2) ? "✓" : (metalworking == 1) ? "↻" : "-";
         DrawCircle(researchX + researchSpacing + 4, valueY + 1, 2, metalColor);
-        DrawText(metalStatus, researchX + researchSpacing + 12, valueY - 4, 12, metalColor);
-        DrawText("Metal", researchX + researchSpacing + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+        DrawText(metalStatus, researchX + researchSpacing + 12, valueY - 4, UIFont(12), metalColor);
+        DrawText("Metal", researchX + researchSpacing + 16, subLabelY, font9, (Color){150, 150, 150, 220});
         
         // Defense (Medieval+)
         if (age >= AGE_MEDIEVAL) {
             Color defenseColor = (defense == 2) ? (Color){100, 200, 100, 255} : (defense == 1) ? (Color){255, 200, 80, 255} : (Color){120, 120, 120, 200};
             const char *defenseStatus = (defense == 2) ? "✓" : (defense == 1) ? "↻" : "-";
             DrawCircle(researchX + researchSpacing * 2 + 4, valueY + 1, 2, defenseColor);
-            DrawText(defenseStatus, researchX + researchSpacing * 2 + 12, valueY - 4, 12, defenseColor);
-            DrawText("Defense", researchX + researchSpacing * 2 + 16, subLabelY, 9, (Color){150, 150, 150, 220});
+            DrawText(defenseStatus, researchX + researchSpacing * 2 + 12, valueY - 4, UIFont(12), defenseColor);
+            DrawText("Defense", researchX + researchSpacing * 2 + 16, subLabelY, font9, (Color){150, 150, 150, 220});
         }
+    }
+    if (counterplayHint != NULL && counterplayHint[0] != '\0') {
+        DrawText(counterplayHint, 16, barY - 18, font10, (Color){180, 200, 170, 215});
+    }
+
+    if (hasEmergency) {
+        int emergencyY = barY - (int)(24 * UiScale());
+        int emergencyH = (int)(20 * UiScale());
+        int emergencyX = 16;
+        int emergencyW = 420;
+        DrawRectangle(emergencyX, emergencyY, emergencyW, emergencyH, (Color){60, 24, 24, 225});
+        DrawRectangleLines(emergencyX, emergencyY, emergencyW, emergencyH, (Color){230, 120, 110, 230});
+        const char *stateText = combatEmergency ? "COMBAT PRESSURE" :
+                                (foodCritical ? "NO FOOD" :
+                                (stabilityCritical ? "STABILITY CRITICAL" : "LOW FOOD"));
+        DrawText(TextFormat("[!!] ALERT: %s", stateText), emergencyX + 10, emergencyY + (int)(4 * UiScale()), UIFont(12), (Color){255, 215, 205, 255});
     }
 }
 

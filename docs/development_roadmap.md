@@ -113,6 +113,13 @@ This file tracks what has already been completed and what we plan to do next.
 - Player can continue playing after victory or restart with R
 - Workshops consume metal and contribute to stability
 
+### Phase 7 - V4 Playtest & Release Gate
+
+- [x] Add playtest package v2 script and artifacts flow
+- [x] Define objective V4 release gates (performance, UX, save/load, balance, crash-free)
+- [x] Document readiness checklist and bug capture path
+- [x] Explicitly defer storefront/release promotion until asset quality target
+
 ## Long-Term Goal
 
 - [ ] Reach a full cozy settlement loop from Stone Age to Modern Age

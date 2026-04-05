@@ -385,15 +385,43 @@ void DrawCombatUnits(struct CombatSystem *combat, float zoom, Vec2 camOffset) {
         Color unitColor;
         float unitRadius;
         if (u->type == UNIT_TYPE_MILITIA) {
-            unitColor = (Color){58, 128, 208, 255};
-            unitRadius = 4.0f * zoom;
+            if (u->militia_role == MILITIA_ROLE_GUARD) {
+                unitColor = (Color){70, 130, 218, 255};
+                unitRadius = 4.4f * zoom;
+            } else if (u->militia_role == MILITIA_ROLE_SPEAR) {
+                unitColor = (Color){105, 160, 232, 255};
+                unitRadius = 4.0f * zoom;
+            } else {
+                unitColor = (Color){120, 188, 255, 255};
+                unitRadius = 3.7f * zoom;
+            }
         } else {
-            unitColor = (Color){196, 92, 88, 255};
-            unitRadius = 3.5f * zoom;
+            if (u->type == UNIT_TYPE_BARBARIAN_BRUTE) {
+                unitColor = (Color){174, 72, 68, 255};
+                unitRadius = 4.4f * zoom;
+            } else if (u->type == UNIT_TYPE_BARBARIAN_RAIDER) {
+                unitColor = (Color){220, 118, 98, 255};
+                unitRadius = 3.2f * zoom;
+            } else {
+                unitColor = (Color){196, 92, 88, 255};
+                unitRadius = 3.7f * zoom;
+            }
         }
         
         // Draw unit circle
         DrawCircle((int)screenPos.x, (int)screenPos.y, unitRadius, unitColor);
+        if (u->type == UNIT_TYPE_MILITIA) {
+            Color markColor = (Color){230, 240, 250, 240};
+            if (u->militia_role == MILITIA_ROLE_GUARD) {
+                DrawCircleLines((int)screenPos.x, (int)screenPos.y, unitRadius + 1.0f * zoom, markColor);
+            } else if (u->militia_role == MILITIA_ROLE_SPEAR) {
+                DrawLine((int)(screenPos.x - unitRadius), (int)(screenPos.y - unitRadius),
+                         (int)(screenPos.x + unitRadius), (int)(screenPos.y + unitRadius), markColor);
+            } else {
+                DrawLine((int)(screenPos.x - unitRadius), (int)screenPos.y,
+                         (int)(screenPos.x + unitRadius), (int)screenPos.y, markColor);
+            }
+        }
         
         // Draw health bar above unit
         float maxHealthBarWidth = 16.0f * zoom;

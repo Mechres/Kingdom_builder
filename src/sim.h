@@ -52,13 +52,18 @@ typedef enum {
 
 typedef enum {
     EVENT_NONE = 0,
-    EVENT_TREASURE_FOUND = 1,      // +50 random resource
-    EVENT_CROP_FAILURE = 2,         // -30% food this tick
-    EVENT_PLAGUE = 3,               // Villagers get sick, lose efficiency
-    EVENT_MIGRATION = 4,            // +2 villagers join
-    EVENT_FIRE = 5,                 // Random building burns down
-    EVENT_ABUNDANCE = 6,            // +50% all production this tick
-    EVENT_BANDIT_RAID = 7           // Lose random resources
+    EVENT_TREASURE_FOUND = 1,
+    EVENT_CROP_FAILURE = 2,
+    EVENT_PLAGUE = 3,
+    EVENT_MIGRATION = 4,
+    EVENT_FIRE = 5,
+    EVENT_ABUNDANCE = 6,
+    EVENT_BANDIT_RAID = 7,
+    EVENT_TRADE_CARAVAN = 8,
+    EVENT_FRONTIER_SKIRMISH = 9,
+    EVENT_LOGISTICS_STRIKE = 10,
+    EVENT_WATCH_CAPTAIN = 11,
+    EVENT_GUILD_INSPECTION = 12
 } GameEvent;
 
 typedef enum {
@@ -74,11 +79,18 @@ typedef enum {
 } ResourceType;
 
 typedef enum {
-    VILLAGER_TYPE_WORKER = 0,
-    VILLAGER_TYPE_FARMER = 1,
-    VILLAGER_TYPE_MINER = 2,
-    VILLAGER_TYPE_SCHOLAR = 3
-} VillagerType;
+    TERRITORY_ZONE_OUTSIDE = 0,
+    TERRITORY_ZONE_FRONTIER = 1,
+    TERRITORY_ZONE_CORE = 2
+} TerritoryZone;
+
+typedef enum {
+    VILLAGER_SPECIALIZATION_NONE = 0,
+    VILLAGER_SPECIALIZATION_FARMER = 1,
+    VILLAGER_SPECIALIZATION_MINER = 2,
+    VILLAGER_SPECIALIZATION_SMITH = 3,
+    VILLAGER_SPECIALIZATION_GUARD = 4
+} VillagerSpecialization;
 
 typedef enum {
     WORK_POLICY_BALANCED = 0,
@@ -100,7 +112,7 @@ typedef struct {
     float speed;
     float timer;
     VillagerState state;
-    VillagerType type;          // Specialized type: Worker, Farmer, Miner, Scholar
+    VillagerSpecialization specialization;
     float animBobOffset;
     float animBobTimer;
     ResourceType carryingResource;
@@ -230,6 +242,24 @@ void AssignGathererJobs(Villager villagers[MAX_VILLAGERS], bool gatherers[MAP_W]
 int AssignHarvestingJobs(Villager villagers[MAX_VILLAGERS], HarvestableResource resources[MAX_HARVESTABLE]);
 void UpdateVillagers(Villager villagers[MAX_VILLAGERS], float dt, bool roads[MAP_W][MAP_H]);
 void ApplyVillagerWorkPolicy(Villager villagers[MAX_VILLAGERS], VillagerWorkPolicy policy, bool forceFoodEmergency);
+const char *GetVillagerSpecializationName(VillagerSpecialization specialization);
+float ComputeBuildingLogisticsFactor(
+    bool producers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    bool roads[MAP_W][MAP_H],
+    int *outConnected,
+    int *outStrained,
+    int *outIsolated
+);
+TerritoryZone GetTerritoryZone(int gx, int gy, bool campfires[MAP_W][MAP_H]);
+void BuildTerritoryMap(bool campfires[MAP_W][MAP_H], TerritoryZone outZones[MAP_W][MAP_H]);
+float ComputeTerritoryProductionFactor(
+    bool producers[MAP_W][MAP_H],
+    bool campfires[MAP_W][MAP_H],
+    int *outCore,
+    int *outFrontier,
+    int *outOutside
+);
 
 // Pathfinding
 typedef struct {
@@ -289,6 +319,8 @@ typedef struct {
     bool workshops[MAP_W][MAP_H];
     Villager villagers[MAX_VILLAGERS];
 } GameSaveData;
+
+extern const char *SAVE_FILE;
 
 bool SaveGame(Age age, int food, int wood, int stone, int metal, float stability,
              bool huts[MAP_W][MAP_H], bool gatherers[MAP_W][MAP_H],
