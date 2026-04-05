@@ -704,6 +704,35 @@ void DrawMainMenu(int screenW, int screenH) {
     DrawText("Click option, outside, X, or ESC to close", panelX + 30, panelY + panelH - 25, 12, (Color){200, 150, 80, 255});
 }
 
+void DrawStartupMenu(int screenW, int screenH) {
+    DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
+    Rectangle panel = GetMenuPanelRect(MENU_MAIN, screenW, screenH);
+    Vector2 mouse = GetMousePosition();
+    int panelW = (int)panel.width;
+    int panelH = (int)panel.height;
+    int panelX = (int)panel.x;
+    int panelY = (int)panel.y;
+    DrawModalChrome(panel);
+
+    DrawText("⚔ KINGDOM BUILDER ⚔", panelX + 20, panelY + 15, UIFont(22), (Color){255, 200, 100, 255});
+
+    int optionY = panelY + 64;
+    int optionSpacing = 50;
+    Rectangle playRect = {(float)(panelX + 22), (float)(optionY - 8), (float)(panelW - 44), 38.0f};
+    Rectangle continueRect = {(float)(panelX + 22), (float)(optionY + optionSpacing - 8), (float)(panelW - 44), 38.0f};
+    Rectangle loadRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 2 - 8), (float)(panelW - 44), 38.0f};
+    Rectangle settingsRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 3 - 8), (float)(panelW - 44), 38.0f};
+    Rectangle exitRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 4 - 8), (float)(panelW - 44), 38.0f};
+    DrawMenuButton(playRect, "PLAY", UIFont(16), CheckCollisionPointRec(mouse, playRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(continueRect, "CONTINUE", UIFont(16), CheckCollisionPointRec(mouse, continueRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(loadRect, "LOAD GAME", UIFont(16), CheckCollisionPointRec(mouse, loadRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(settingsRect, "SETTINGS", UIFont(16), CheckCollisionPointRec(mouse, settingsRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+    DrawMenuButton(exitRect, "EXIT", UIFont(16), CheckCollisionPointRec(mouse, exitRect) ? UI_BTN_HOVER : UI_BTN_NORMAL);
+
+    DrawLine(panelX + 20, panelY + panelH - 34, panelX + panelW - 20, panelY + panelH - 34, (Color){100, 90, 80, 150});
+    DrawText("Mouse-first startup menu", panelX + 30, panelY + panelH - 22, UIFont(12), (Color){200, 150, 80, 255});
+}
+
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH) {
     DrawRectangle(0, 0, screenW, screenH, UI_MODAL_OVERLAY);
     Rectangle panel = GetMenuPanelRect(MENU_BUILD, screenW, screenH);

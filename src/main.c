@@ -6,6 +6,7 @@
 #include "save.h"
 #include "combat.h"
 #include "meta.h"
+#include "sprites.h"
 #include "config.h"
 #include "balance.h"
 #include <math.h>
@@ -382,7 +383,8 @@ int main(void) {
     bool showInfoPanel = true;
     
     // Menu system
-    MenuState currentMenu = MENU_DIFFICULTY;  // Start with difficulty selection
+    MenuState currentMenu = MENU_START;  // Start with startup menu
+    bool inGameStarted = false;
     SaveSlotMetadata saveSlotMeta[MAX_SAVE_SLOTS] = {0};
     int saveMenuHoveredSlot = -1;
     bool saveMenuHoverIsSave = true;
@@ -428,11 +430,48 @@ int main(void) {
             UpdateMusicStream(gAudioCache.battleMusic);
         }
 
+        // Handle startup menu
+        if (currentMenu == MENU_START && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            Vector2 menuMouse = GetMousePosition();
+            Rectangle panelRect = GetMenuPanelRect(MENU_MAIN, SCREEN_WIDTH, SCREEN_HEIGHT);
+            int panelX = (int)panelRect.x;
+            int panelY = (int)panelRect.y;
+            int panelW = (int)panelRect.width;
+            int optionY = panelY + 64;
+            int optionSpacing = 50;
+            Rectangle playRect = {(float)(panelX + 22), (float)(optionY - 8), (float)(panelW - 44), 38.0f};
+            Rectangle continueRect = {(float)(panelX + 22), (float)(optionY + optionSpacing - 8), (float)(panelW - 44), 38.0f};
+            Rectangle loadRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 2 - 8), (float)(panelW - 44), 38.0f};
+            Rectangle settingsRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 3 - 8), (float)(panelW - 44), 38.0f};
+            Rectangle exitRect = {(float)(panelX + 22), (float)(optionY + optionSpacing * 4 - 8), (float)(panelW - 44), 38.0f};
+            if (CheckCollisionPointRec(menuMouse, playRect)) {
+                currentMenu = MENU_DIFFICULTY;
+            } else if (CheckCollisionPointRec(menuMouse, continueRect)) {
+                bool loaded = LoadGameFromSlot(0, &currentAge, &food, &wood, &stone, &metal, &stability,
+                                               huts, gatherers, campfires, roads, mines, workshops, villagers);
+                if (loaded) {
+                    inGameStarted = true;
+                    currentMenu = MENU_NONE;
+                    snprintf(statusMessage, sizeof(statusMessage), "Continued from slot 1.");
+                } else {
+                    snprintf(statusMessage, sizeof(statusMessage), "Continue failed: %s | %s", GetLastSlotError(), GetLastSlotRecoveryHint());
+                }
+                statusTimer = 2.0f;
+            } else if (CheckCollisionPointRec(menuMouse, loadRect)) {
+                currentMenu = MENU_SAVE;
+            } else if (CheckCollisionPointRec(menuMouse, settingsRect)) {
+                currentMenu = MENU_SETTINGS;
+            } else if (CheckCollisionPointRec(menuMouse, exitRect)) {
+                shouldQuit = true;
+            }
+        }
+
         // Handle difficulty selection menu
-        if (currentMenu == MENU_DIFFICULTY) {
+        else if (currentMenu == MENU_DIFFICULTY) {
             if (IsKeyPressed(KEY_ONE)) {
                 gameDifficulty = DIFFICULTY_EASY;
                 difficultyModifier = DIFFICULTY_EASY_MODIFIER;
+                inGameStarted = true;
                 currentMenu = MENU_NONE;
                 StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, true, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
@@ -443,6 +482,7 @@ int main(void) {
             } else if (IsKeyPressed(KEY_TWO)) {
                 gameDifficulty = DIFFICULTY_NORMAL;
                 difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                inGameStarted = true;
                 currentMenu = MENU_NONE;
                 StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
@@ -453,6 +493,7 @@ int main(void) {
             } else if (IsKeyPressed(KEY_THREE)) {
                 gameDifficulty = DIFFICULTY_HARD;
                 difficultyModifier = DIFFICULTY_HARD_MODIFIER;
+                inGameStarted = true;
                 currentMenu = MENU_NONE;
                 StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                 statusTimer = 3.0f;
@@ -464,6 +505,7 @@ int main(void) {
                 // DEV MODE - TODO: REMOVE BEFORE RELEASE
                 gameDifficulty = DIFFICULTY_NORMAL;
                 difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                inGameStarted = true;
                 currentMenu = MENU_NONE;
                 currentAge = AGE_MEDIEVAL;  // Skip to Medieval Age for testing
                 // Give some starting resources for testing
@@ -491,6 +533,7 @@ int main(void) {
                 if (CheckCollisionPointRec(menuMouse, easyRect)) {
                     gameDifficulty = DIFFICULTY_EASY;
                     difficultyModifier = DIFFICULTY_EASY_MODIFIER;
+                    inGameStarted = true;
                     currentMenu = MENU_NONE;
                     StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, true, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
@@ -501,6 +544,7 @@ int main(void) {
                 } else if (CheckCollisionPointRec(menuMouse, normalRect)) {
                     gameDifficulty = DIFFICULTY_NORMAL;
                     difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                    inGameStarted = true;
                     currentMenu = MENU_NONE;
                     StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
@@ -511,6 +555,7 @@ int main(void) {
                 } else if (CheckCollisionPointRec(menuMouse, hardRect)) {
                     gameDifficulty = DIFFICULTY_HARD;
                     difficultyModifier = DIFFICULTY_HARD_MODIFIER;
+                    inGameStarted = true;
                     currentMenu = MENU_NONE;
                     StartRunWithMeta(&metaProgress, &food, &wood, &stone, &metal, campfires, false, statusMessage, sizeof(statusMessage));
                     statusTimer = 3.0f;
@@ -521,6 +566,7 @@ int main(void) {
                 } else if (CheckCollisionPointRec(menuMouse, devRect)) {
                     gameDifficulty = DIFFICULTY_NORMAL;
                     difficultyModifier = DIFFICULTY_NORMAL_MODIFIER;
+                    inGameStarted = true;
                     currentMenu = MENU_NONE;
                     currentAge = AGE_MEDIEVAL;
                     food = 100;
@@ -599,13 +645,13 @@ int main(void) {
         char tileTip[128] = "";
         
         // Handle quick action clicks early so UI clicks never pass through to map placement.
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (inGameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int result = HandleQuickActionClicks(quickButtons, mouse, true, &currentMenu, &settings.showSettingsMenu);
             if (result == 1) {
                 quickActionClicked = true;
             }
         }
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (inGameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             Rectangle settlementPanelRect = GetSettlementPanelRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             Rectangle settlementCloseRect = GetSettlementPanelCloseRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             Rectangle settlementReopenRect = GetSettlementPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -766,7 +812,7 @@ int main(void) {
 
         // Old toolbar buttons removed - all building is now via dropdown menu
         
-        if (!showAgeUpScreen && !quickActionClicked && !commandClickConsumed && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
+        if (inGameStarted && !showAgeUpScreen && !quickActionClicked && !commandClickConsumed && inBounds && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && currentMenu == MENU_NONE) {
             int gx = (int)hovered.x;
             int gy = (int)hovered.y;
             PlaceRuleResult placeRule = ValidatePlacement(buildMode, gx, gy, huts, gatherers, campfires, roads, mines, workshops, smelters, taverns, barracks, monuments, villagers);
@@ -1112,7 +1158,7 @@ int main(void) {
         }
 
         // Menu system: ESC key opens/closes menu
-        if (!showAgeUpScreen && IsKeyPressed(KEY_ESCAPE)) {
+        if (!showAgeUpScreen && inGameStarted && IsKeyPressed(KEY_ESCAPE)) {
             if (currentMenu == MENU_NONE) {
                 currentMenu = MENU_MAIN;
             } else if (currentMenu == MENU_MAIN) {
@@ -1120,6 +1166,9 @@ int main(void) {
             } else {
                 currentMenu = MENU_MAIN;
             }
+        }
+        if (!inGameStarted && currentMenu == MENU_NONE) {
+            currentMenu = MENU_START;
         }
         
         // Handle menu navigation
@@ -2798,37 +2847,36 @@ int main(void) {
                 }
 
                 if (roads[x][y]) {
-                    DrawLineEx((Vector2){p.x - tw * 0.20f, p.y}, (Vector2){p.x + tw * 0.20f, p.y}, 3.0f * zoom, (Color){124, 108, 88, 255});
-                    DrawLineEx((Vector2){p.x, p.y - th * 0.20f}, (Vector2){p.x, p.y + th * 0.20f}, 3.0f * zoom, (Color){124, 108, 88, 255});
+                    DrawSpriteAtGrid(&textures.road, x, y, zoom, camOffset, 0.92f);
                 }
 
                 if (huts[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.hut, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.hut, x, y, zoom, camOffset, scale);
                 } else if (gatherers[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.gatherer, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.gatherer, x, y, zoom, camOffset, scale);
                 } else if (campfires[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.campfire, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.campfire, x, y, zoom, camOffset, scale);
                 } else if (mines[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.mine, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.mine, x, y, zoom, camOffset, scale);
                 } else if (workshops[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.workshop, x, y, zoom, camOffset, scale);
                 } else if (smelters[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.smelter, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.smelter, x, y, zoom, camOffset, scale);
                 } else if (taverns[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.tavern, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.tavern, x, y, zoom, camOffset, scale);
                 } else if (barracks[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.workshop, x, y, zoom, camOffset, scale);
+                    DrawSpriteAtGrid(&textures.barracks, x, y, zoom, camOffset, scale);
                 } else if (monuments[x][y]) {
                     float scale = GetPlacementAnimScale(&placementAnims, x, y);
-                    DrawSpriteAtGrid(&textures, &textures.monument, x, y, zoom, camOffset, scale * 1.5f);
+                    DrawSpriteAtGrid(&textures.monument, x, y, zoom, camOffset, scale * 1.5f);
                 }
             }
         }
@@ -2842,9 +2890,9 @@ int main(void) {
             float th = TILE_H * zoom;
             
             if (resources[i].type == RESOURCE_TREE) {
-                DrawSpriteAtGrid(&textures, &textures.tree, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
+                DrawSpriteAtGrid(&textures.tree, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
             } else {
-                DrawSpriteAtGrid(&textures, &textures.rock, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
+                DrawSpriteAtGrid(&textures.rock, resources[i].x, resources[i].y, zoom, camOffset, 1.0f);
             }
         }
 
@@ -2924,15 +2972,8 @@ int main(void) {
             drawX -= TILE_W * 0.12f * zoom;
             drawY -= TILE_H * 0.55f * zoom;
 
-            Color villagerColor = (Color){82, 66, 51, 255};
-            if (villagers[i].hasJob && villagers[i].state == VILLAGER_WORK) {
-                villagerColor = (Color){78, 114, 74, 255};
-            } else if (villagers[i].hasJob) {
-                villagerColor = (Color){99, 88, 58, 255};
-            }
-
-            DrawCircleV((Vector2){drawX, drawY}, 5.0f * zoom, villagerColor);
-            DrawCircleV((Vector2){drawX, drawY - 1.0f * zoom}, 2.0f * zoom, (Color){255, 248, 242, 255});
+            float villagerScale = (villagers[i].hasJob && villagers[i].state == VILLAGER_WORK) ? 1.06f : 1.0f;
+            DrawSpriteRaw(&textures.villager, drawX, drawY + (6.0f * zoom), TILE_W * zoom * 0.22f, TILE_H * zoom * 0.55f, villagerScale);
             
             // Draw hunger/energy status bars above villager
             float barWidth = 8.0f * zoom;
@@ -2956,15 +2997,17 @@ int main(void) {
         // Draw main UI panels (top resources panel hidden; bottom HUD is the single resources bar)
         
         // Draw quick action buttons (mouse-centric menu)
-        DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
-        if (!showSettlementPanel) {
+        if (inGameStarted && currentMenu == MENU_NONE) {
+            DrawQuickActionButtons(quickButtons, mouse, SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
+        if (inGameStarted && !showSettlementPanel) {
             Rectangle reopenRect = GetSettlementPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             bool reopenHover = CheckCollisionPointRec(mouse, reopenRect);
             DrawRectangleRec(reopenRect, reopenHover ? (Color){82, 74, 62, 240} : (Color){60, 54, 46, 230});
             DrawRectangleLinesEx(reopenRect, 1.0f, (Color){160, 130, 95, 220});
             DrawText("Settlement", (int)reopenRect.x + 36, (int)reopenRect.y + 7, 12, (Color){232, 214, 188, 255});
         }
-        if (!showInfoPanel) {
+        if (inGameStarted && !showInfoPanel) {
             Rectangle infoReopenRect = GetInfoPanelReopenRect(SCREEN_WIDTH, SCREEN_HEIGHT);
             bool reopenHover = CheckCollisionPointRec(mouse, infoReopenRect);
             DrawRectangleRec(infoReopenRect, reopenHover ? (Color){82, 74, 62, 240} : (Color){60, 54, 46, 230});
@@ -3162,7 +3205,9 @@ int main(void) {
                          currentAge, SCREEN_WIDTH, SCREEN_HEIGHT);
         
         // Draw menu system
-        if (currentMenu == MENU_DIFFICULTY) {
+        if (currentMenu == MENU_START) {
+            DrawStartupMenu(SCREEN_WIDTH, SCREEN_HEIGHT);
+        } else if (currentMenu == MENU_DIFFICULTY) {
             char perkSummary[192] = {0};
             DescribeMetaStarterPerks(&metaProgress, perkSummary, sizeof(perkSummary));
             DrawDifficultyMenu(metaProgress.legacyPoints, perkSummary, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -3221,7 +3266,7 @@ int main(void) {
                 if (HandleMenuSettingsClick(mouse, SCREEN_WIDTH, SCREEN_HEIGHT)) {
                     // Click consumed by settings controls
                 } else if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
-                    currentMenu = MENU_NONE;
+                    currentMenu = inGameStarted ? MENU_NONE : MENU_START;
                 }
             }
         } else if (currentMenu == MENU_SAVE) {
@@ -3269,7 +3314,7 @@ int main(void) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !quickActionClicked) {
                 Rectangle closeRect = GetMenuCloseRect(MENU_SAVE, SCREEN_WIDTH, SCREEN_HEIGHT);
                 if (!CheckCollisionPointRec(mouse, panelRect) || CheckCollisionPointRec(mouse, closeRect)) {
-                    currentMenu = MENU_NONE;
+                    currentMenu = inGameStarted ? MENU_NONE : MENU_START;
                 } else {
                     for (int i = 0; i < 5; i++) {
                         Rectangle saveSlot = {(float)col1X, (float)(slotY + i * slotSpacing), (float)colWidth, 48.0f};
@@ -3277,7 +3322,7 @@ int main(void) {
                         if (CheckCollisionPointRec(mouse, saveSlot)) {
                             bool saved = SaveGameToSlot(i, currentAge, food, wood, stone, metal, stability,
                                                        huts, gatherers, campfires, roads, mines, workshops, villagers);
-                            currentMenu = MENU_NONE;
+                            currentMenu = inGameStarted ? MENU_NONE : MENU_START;
                             if (saved) {
                                 snprintf(statusMessage, sizeof(statusMessage), "Saved to slot %d successfully.", i + 1);
                             } else {
@@ -3289,7 +3334,7 @@ int main(void) {
                         if (CheckCollisionPointRec(mouse, loadSlot)) {
                             bool loaded = LoadGameFromSlot(i, &currentAge, &food, &wood, &stone, &metal, &stability,
                                                            huts, gatherers, campfires, roads, mines, workshops, villagers);
-                            currentMenu = MENU_NONE;
+                            currentMenu = inGameStarted ? MENU_NONE : MENU_START;
                             if (loaded) {
                                 snprintf(statusMessage, sizeof(statusMessage), "Loaded slot %d successfully.", i + 1);
                             } else {

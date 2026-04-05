@@ -13,7 +13,8 @@ typedef enum {
     MENU_BUILD = 3,
     MENU_RESEARCH = 4,
     MENU_SETTINGS = 5,
-    MENU_SAVE = 6
+    MENU_SAVE = 6,
+    MENU_START = 7
 } MenuState;
 
 typedef enum {
@@ -123,6 +124,7 @@ void DrawCombatStatusPanel(int militiaCount, int barbarianCount, int waveCount, 
 
 // Menu system
 void DrawDifficultyMenu(int legacyPoints, const char *perkSummary, int screenW, int screenH);
+void DrawStartupMenu(int screenW, int screenH);
 void DrawMainMenu(int screenW, int screenH);
 void DrawBuildMenu(Age currentAge, BuildMode selectedMode, int screenW, int screenH);
 void DrawResearchMenu(int advancedFarming, int metalworking, int defense, int logistics, int commandDrills,

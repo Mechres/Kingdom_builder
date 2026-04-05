@@ -12,6 +12,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $mainFile = Join-Path $projectRoot "src\main.c"
 $simFile = Join-Path $projectRoot "src\sim.c"
 $renderFile = Join-Path $projectRoot "src\render.c"
+$spritesFile = Join-Path $projectRoot "src\sprites.c"
 $uiFile = Join-Path $projectRoot "src\ui.c"
 $audioFile = Join-Path $projectRoot "src\audio.c"
 $saveFile = Join-Path $projectRoot "src\save.c"
@@ -31,6 +32,10 @@ if (-not (Test-Path $simFile)) {
 
 if (-not (Test-Path $renderFile)) {
     Write-Error "Source file not found: $renderFile"
+}
+
+if (-not (Test-Path $spritesFile)) {
+    Write-Error "Source file not found: $spritesFile"
 }
 
 if (-not (Test-Path $uiFile)) {
@@ -136,6 +141,7 @@ Write-Host "Using triplet: $($selection.Triplet)"
 Write-Host "Compiling: $mainFile"
 Write-Host "Compiling: $simFile"
 Write-Host "Compiling: $renderFile"
+Write-Host "Compiling: $spritesFile"
 Write-Host "Compiling: $uiFile"
 Write-Host "Compiling: $audioFile"
 Write-Host "Compiling: $saveFile"
@@ -146,6 +152,7 @@ $gccArgs = @(
     $mainFile,
     $simFile,
     $renderFile,
+    $spritesFile,
     $uiFile,
     $audioFile,
     $saveFile,
